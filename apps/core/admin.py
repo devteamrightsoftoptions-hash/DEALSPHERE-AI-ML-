@@ -5,8 +5,8 @@ Django admin configuration for core models
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from .models import (
-    User, Merchant, Category, Brand, Product, Offer, Cart, CartItem,
-    PriceMatchRequest, Notification, Order, OrderItem, UserActivity, PriceHistory
+    BasketItem, BasketOptimizationResult, User, Merchant, Category, Brand, Product, Offer, Cart, CartItem,
+    DealLock, PriceMatchRequest, Notification, Order, OrderItem, ScannedProduct, UserActivity, PriceHistory
 )
 
 @admin.register(User)
@@ -72,6 +72,24 @@ class CartItemAdmin(admin.ModelAdmin):
     readonly_fields = ['added_at']
     ordering = ['-added_at']
 
+
+@admin.register(BasketItem)
+class BasketItemAdmin(admin.ModelAdmin):
+    list_display = ['user', 'product_name', 'category', 'quantity', 'added_at']
+    list_filter = ['category', 'added_at']
+    search_fields = ['user__username', 'user__email', 'product_name']
+    readonly_fields = ['added_at']
+    ordering = ['-added_at']
+
+
+@admin.register(BasketOptimizationResult)
+class BasketOptimizationResultAdmin(admin.ModelAdmin):
+    list_display = ['user', 'basket_item', 'recommended_source', 'best_price', 'score', 'savings', 'optimized_at']
+    list_filter = ['recommended_source', 'basket_item__category']
+    search_fields = ['user__username', 'user__email', 'basket_item__product_name', 'source_name']
+    readonly_fields = ['optimized_at']
+    ordering = ['-optimized_at']
+
 @admin.register(PriceMatchRequest)
 class PriceMatchRequestAdmin(admin.ModelAdmin):
     list_display = ['user', 'merchant', 'product', 'requested_price', 'status', 'created_at']
@@ -111,6 +129,23 @@ class UserActivityAdmin(admin.ModelAdmin):
     search_fields = ['user__username', 'product__name', 'merchant__shop_name']
     readonly_fields = ['created_at']
     ordering = ['-created_at']
+
+@admin.register(DealLock)
+class DealLockAdmin(admin.ModelAdmin):
+    list_display = ['user', 'product', 'locked_price', 'locked_at', 'expiry_time', 'is_active']
+    list_filter = ['is_active', 'locked_at']
+    search_fields = ['user__username', 'product__name']
+    readonly_fields = ['locked_at', 'created_at', 'updated_at']
+    ordering = ['-locked_at']
+
+
+@admin.register(ScannedProduct)
+class ScannedProductAdmin(admin.ModelAdmin):
+    list_display = ['user', 'barcode', 'product_name', 'brand', 'category', 'best_source', 'savings', 'scanned_at']
+    list_filter = ['category', 'best_source', 'scanned_at']
+    search_fields = ['barcode', 'product_name', 'brand', 'user__username']
+    ordering = ['-scanned_at']
+
 
 @admin.register(PriceHistory)
 class PriceHistoryAdmin(admin.ModelAdmin):

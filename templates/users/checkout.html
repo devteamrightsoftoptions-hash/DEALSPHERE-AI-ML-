@@ -129,16 +129,6 @@
     </div>
     {% endif %}
 
-    {% if external_checkout_links %}
-    <div class="alert alert-info mb-0">
-        These items still require external checkout at the original marketplace:
-        <div class="mt-2 d-flex flex-column gap-2">
-            {% for item in external_checkout_links %}
-            <a href="{{ item.url }}" target="_blank" rel="noopener" class="fw-semibold">{{ item.product_name }} -> {{ item.source }}</a>
-            {% endfor %}
-        </div>
-    </div>
-    {% endif %}
 </section>
 {% endif %}
 
@@ -169,7 +159,7 @@
         </div>
         {% endif %}
 
-        {% if has_local_items and not has_external_items %}
+        {% if has_local_items or has_external_items %}
         <div class="small text-secondary mt-3">
             {% if not payment_config.upi_enabled %}
             UPI is not active yet. Set `DEALSPHERE_UPI_ID` in the environment to enable it.<br>
@@ -177,12 +167,6 @@
             {% if not payment_config.gateway_enabled %}
             Online prepaid gateway is not active yet. Set `DEALSPHERE_PAYMENT_GATEWAY_URL` to enable it.
             {% endif %}
-        </div>
-        {% endif %}
-
-        {% if has_external_items and has_local_items %}
-        <div class="alert alert-warning mb-0">
-            Split the cart before checkout. Local-store items and Amazon, Flipkart, or Myntra items use different payment flows.
         </div>
         {% endif %}
     </form>

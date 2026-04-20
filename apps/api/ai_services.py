@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import csv
 import json
+import logging
 import re
 from collections import defaultdict
 from datetime import timedelta
@@ -17,19 +18,31 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
 
+import pandas as pd
 from django.conf import settings
+from django.core.cache import cache
 from django.db.models import Avg, Count, Min, Max, Q
 from django.utils import timezone
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from apps.ai_engine.models.price_predictor import PricePredictor
 from apps.core.catalog_loader import CatalogBootstrapService
 from apps.core.models import Offer, PriceHistory, Product
 from apps.core.runtime_config import get_ml_weights
 from apps.users.services import SearchService
 
+logger = logging.getLogger(__name__)
+
 
 def _ensure_catalog_loaded():
     CatalogBootstrapService.ensure_loaded()
+
+
+@lru_cache(maxsize=1)
+def _lstm_price_predictor() -> PricePredictor:
+    # Live request-time predictions work from price history directly, so we skip
+    # loading the bulky synthetic training bundle here.
+    return PricePredictor(autoload_data=False)
 
 
 def _product_price_candidates(product: Product) -> List[Dict]:
@@ -796,12 +809,13 @@ class RealAIService:
         )
         current_price = round(min(current_source_prices), 2) if current_source_prices else 0.0
 
-        if len(history) < 3:
+        def _heuristic_result():
             related_filters = Q()
             if product.category_id:
                 related_filters |= Q(product__category_id=product.category_id)
             if product.brand_id:
                 related_filters |= Q(product__brand_id=product.brand_id)
+
             related_history = PriceHistory.objects.none()
             if related_filters:
                 related_history = PriceHistory.objects.filter(related_filters).exclude(product=product).order_by("-created_at")[:120]
@@ -844,36 +858,65 @@ class RealAIService:
                 "message": "Forecast uses live marketplace and related-category pricing because this product has limited direct history.",
             }
 
-        prices = [float(item.price) for item in history]
-        recent_prices = prices[-min(5, len(prices)):]
-        average_step = 0.0
-        if len(recent_prices) > 1:
-            deltas = [recent_prices[index] - recent_prices[index - 1] for index in range(1, len(recent_prices))]
-            average_step = mean(deltas)
+        if len(history) < 5:
+            return _heuristic_result()
 
-        current_price = prices[-1]
-        predictions = []
-        dates = []
-        for offset in range(1, days_ahead + 1):
-            predicted_price = round(max(current_price + average_step * offset, 0), 2)
-            predictions.append(predicted_price)
-            dates.append((timezone.now().date() + timedelta(days=offset)).isoformat())
+        cache_suffix = history[-1].created_at.isoformat() if history else "no-history"
+        cache_key = f"lstm_price_prediction:{product.id}:{days_ahead}:{len(history)}:{cache_suffix}"
+        cached_prediction = cache.get(cache_key)
+        if cached_prediction:
+            return cached_prediction
 
-        best_price = min(predictions) if predictions else current_price
-        best_day = dates[predictions.index(best_price)] if predictions else timezone.now().date().isoformat()
+        try:
+            predictor = _lstm_price_predictor()
+            price_frame = pd.DataFrame(
+                {
+                    "date": [item.created_at for item in history],
+                    "price": [float(item.price) for item in history if item.price is not None],
+                }
+            )
+            if price_frame.empty or len(price_frame.index) < 5:
+                return _heuristic_result()
 
-        return {
-            "status": "ok",
-            "product_id": str(product.id),
-            "product_name": product.name,
-            "current_price": current_price,
-            "predictions": predictions,
-            "dates": dates,
-            "confidence_intervals": [],
-            "trend": "down" if average_step < 0 else "up" if average_step > 0 else "flat",
-            "best_day_to_buy": {"date": best_day, "predicted_price": best_price},
-            "confidence_level": "medium",
-        }
+            prediction = predictor.predict_future_price(price_frame, days_ahead)
+            if not prediction or prediction.get("model_type") != "lstm":
+                fallback_result = _heuristic_result()
+                fallback_result["message"] = prediction.get("message", fallback_result["message"]) if prediction else fallback_result["message"]
+                return fallback_result
+
+            trend = prediction.get("trend")
+            normalized_trend = "down" if trend == "decreasing" else "up" if trend == "increasing" else "flat"
+            best_day = prediction.get("best_buy_date")
+            best_day_details = prediction.get("best_day_to_buy_details") or {}
+            best_day_price = round(float(best_day_details.get("price", min(prediction.get("predictions", [current_price]) or [current_price]))), 2)
+
+            result = {
+                "status": "ok",
+                "product_id": str(product.id),
+                "product_name": product.name,
+                "current_price": current_price or round(float(price_frame["price"].iloc[-1]), 2),
+                "predictions": prediction.get("predictions", []),
+                "dates": prediction.get("dates", []),
+                "confidence_intervals": prediction.get("confidence_intervals", []),
+                "trend": normalized_trend,
+                "best_day_to_buy": {
+                    "date": best_day,
+                    "predicted_price": best_day_price,
+                },
+                "confidence_level": prediction.get("confidence_level", "medium"),
+                "confidence_score": prediction.get("confidence"),
+                "model_type": "lstm",
+                "training_points": prediction.get("training_points"),
+                "sequence_length_used": prediction.get("sequence_length_used"),
+                "potential_savings": prediction.get("potential_savings", 0),
+                "price_drop_probability": prediction.get("price_drop_probability", 0),
+                "recommendation": prediction.get("recommendation"),
+            }
+            cache.set(cache_key, result, timeout=1800)
+            return result
+        except Exception as exc:
+            logger.error("LSTM price forecast failed for product %s: %s", product.id, exc)
+            return _heuristic_result()
 
     @staticmethod
     def identify_product(image_file) -> Dict:

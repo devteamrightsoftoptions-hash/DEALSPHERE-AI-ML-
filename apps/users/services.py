@@ -17,7 +17,7 @@ from django.db.models import Count, F, Q
 from django.utils import timezone
 
 from apps.core.catalog_loader import CatalogBootstrapService
-from apps.core.models import Cart, CartItem, Notification, Order, OrderItem, Product, UserActivity
+from apps.core.models import Cart, CartItem, DealLock, Notification, Order, OrderItem, Product, UserActivity
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +75,47 @@ def _ensure_catalog_loaded():
 
 def _best_local_offer(product):
     return product.offers.filter(is_active=True).select_related("merchant").order_by("price").first()
+
+
+def _active_deal_lock(user, product):
+    if not user or not getattr(user, "is_authenticated", False):
+        return None
+    lock = (
+        DealLock.objects.filter(user=user, product=product, is_active=True)
+        .select_related("offer__merchant", "product")
+        .order_by("-locked_at", "-created_at")
+        .first()
+    )
+    if not lock:
+        return None
+    if lock.expire_if_needed():
+        return None
+    return lock if lock.is_valid() else None
+
+
+def _locked_local_candidate(lock):
+    if not lock:
+        return None
+
+    offer = getattr(lock, "offer", None)
+    fallback_offer = offer or _best_local_offer(lock.product)
+    merchant = fallback_offer.merchant if fallback_offer else None
+
+    return {
+        "source": "local",
+        "source_name": merchant.shop_name if merchant else "Locked local store",
+        "merchant": merchant,
+        "merchant_id": merchant.id if merchant else None,
+        "price": Decimal(str(lock.locked_price)),
+        "original_price": Decimal(str(lock.locked_price)),
+        "delivery_time_hours": int(getattr(fallback_offer, "delivery_time_hours", 24) or 24),
+        "external_url": None,
+        "verified": bool(getattr(merchant, "verified", False)),
+        "rating": float(getattr(merchant, "rating", 0) or 0),
+        "is_price_estimated": False,
+        "is_locked": True,
+        "deal_lock_id": lock.id,
+    }
 
 
 def _retailer_search_url(source: str, product_name: str) -> str:
@@ -846,69 +887,63 @@ class CartOrderService:
     def payment_choices(has_local_items, has_external_items):
         config = CartOrderService.payment_configuration()
         choices = []
-        if has_external_items and not has_local_items:
+        if not has_local_items and not has_external_items:
+            return choices
+
+        if config["upi_enabled"]:
             choices.append(
                 {
-                    "value": "external_redirect",
-                    "label": "External Redirect",
-                    "note": "Open Amazon, Flipkart, or Myntra checkout pages for the selected items.",
+                    "value": "upi",
+                    "label": "UPI",
+                    "note": f"Generate a UPI payment link to {config['upi_name']} and complete the booking inside DealSphere.",
                     "enabled": True,
                 }
             )
-            return choices
-
-        if has_local_items and not has_external_items:
-            # Prioritize UPI as requested
-            if config["upi_enabled"]:
-                choices.append(
-                    {
-                        "value": "upi",
-                        "label": "UPI",
-                        "note": f"Generate a UPI payment link to {config['upi_name']}.",
-                        "enabled": True,
-                    }
-                )
-
-            choices.extend(
-                [
-                    {
-                        "value": "cash_on_delivery",
-                        "label": "Cash on Delivery",
-                        "note": "Create a local-merchant order with payment due on delivery.",
-                        "enabled": True,
-                    },
-                    {
-                        "value": "pay_in_store",
-                        "label": "Pay in Store",
-                        "note": "Reserve the order and pay directly at the merchant location.",
-                        "enabled": True,
-                    },
-                ]
-            )
-
-            # Keep UPI placeholder if not enabled (moved from above if preferred, but usually we just skip)
-            if not config["upi_enabled"]:
-                choices.append(
-                    {
-                        "value": "upi",
-                        "label": "UPI",
-                        "note": "UPI option is available after a UPI payee ID is configured.",
-                        "enabled": False,
-                    }
-                )
-
+        else:
             choices.append(
                 {
-                    "value": "online_gateway",
-                    "label": config["gateway_name"],
-                    "note": (
-                        "Redirect to the configured online payment gateway."
-                        if config["gateway_enabled"]
-                        else "Online prepaid option is available after a payment gateway URL is configured."
-                    ),
-                    "enabled": config["gateway_enabled"],
+                    "value": "upi",
+                    "label": "UPI",
+                    "note": "UPI option is available after a UPI payee ID is configured.",
+                    "enabled": False,
                 }
             )
+
+        choices.append(
+            {
+                "value": "cash_on_delivery",
+                "label": "Cash on Delivery",
+                "note": (
+                    "Place the order in DealSphere now and collect payment on delivery."
+                    if has_external_items
+                    else "Create a local-merchant order with payment due on delivery."
+                ),
+                "enabled": True,
+            }
+        )
+
+        if has_local_items and not has_external_items:
+            choices.append(
+                {
+                    "value": "pay_in_store",
+                    "label": "Pay in Store",
+                    "note": "Reserve the order and pay directly at the merchant location.",
+                    "enabled": True,
+                }
+            )
+
+        choices.append(
+            {
+                "value": "online_gateway",
+                "label": config["gateway_name"],
+                "note": (
+                    "Complete the prepaid booking through the configured online payment gateway."
+                    if config["gateway_enabled"]
+                    else "Online prepaid option is available after a payment gateway URL is configured."
+                ),
+                "enabled": config["gateway_enabled"],
+            }
+        )
         return choices
 
 
@@ -958,6 +993,11 @@ class CartOrderService:
         if not candidate:
             raise ValidationError("No active price source is available for this product.")
 
+        if candidate["source"] == "local":
+            active_lock = _active_deal_lock(user, product)
+            if active_lock:
+                candidate = _locked_local_candidate(active_lock) or candidate
+
         quantity = int(quantity)
         if quantity < 1:
             raise ValidationError("Quantity must be at least 1.")
@@ -995,6 +1035,7 @@ class CartOrderService:
                 "source": candidate["source"],
                 "source_name": candidate["source_name"],
                 "unit_price": float(candidate["price"]),
+                "used_locked_price": bool(candidate.get("is_locked")),
             },
         )
         return cart_item, candidate
@@ -1018,14 +1059,30 @@ class CartOrderService:
         total = Decimal("0.00")
         total_items = 0
         for item in items:
-            if item.unit_price_snapshot is None:
+            candidate = None
+            if item.selected_source == "local":
+                active_lock = _active_deal_lock(user, item.product)
+                if active_lock:
+                    candidate = _locked_local_candidate(active_lock)
+            if candidate is None:
                 candidate = _resolve_candidate(item.product, source=item.selected_source, merchant_id=item.merchant_id)
-                if candidate:
+
+            if candidate:
+                update_fields = []
+                if item.unit_price_snapshot != candidate["price"]:
                     item.unit_price_snapshot = candidate["price"]
+                    update_fields.append("unit_price_snapshot")
+                if item.selected_source_name != candidate["source_name"]:
                     item.selected_source_name = candidate["source_name"]
+                    update_fields.append("selected_source_name")
+                if item.delivery_time_hours != candidate["delivery_time_hours"]:
                     item.delivery_time_hours = candidate["delivery_time_hours"]
+                    update_fields.append("delivery_time_hours")
+                if item.merchant_id != getattr(candidate["merchant"], "id", None):
                     item.merchant = candidate["merchant"]
-                    item.save(update_fields=["unit_price_snapshot", "selected_source_name", "delivery_time_hours", "merchant"])
+                    update_fields.append("merchant")
+                if update_fields:
+                    item.save(update_fields=update_fields)
             total += (item.unit_price_snapshot or Decimal("0.00")) * item.quantity
             total_items += item.quantity
         return cart, items, total.quantize(Decimal("0.01")), total_items
@@ -1040,25 +1097,17 @@ class CartOrderService:
             raise ValidationError("Your cart is empty.")
 
         payment_method = (payment_method or "").strip().lower()
-        if payment_method not in {"cash_on_delivery", "pay_in_store", "upi", "online_gateway", "external_redirect"}:
+        if payment_method not in {"cash_on_delivery", "pay_in_store", "upi", "online_gateway"}:
             raise ValidationError("Select a valid payment method.")
 
         has_external_items = any(item.selected_source in {"amazon", "flipkart", "myntra"} for item in items)
         has_local_items = any(item.selected_source == "local" for item in items)
 
-        if has_external_items and has_local_items:
-            raise ValidationError(
-                "Checkout local-store items separately from Amazon, Flipkart, or Myntra items so payment routing stays correct."
-            )
-        if has_external_items and payment_method != "external_redirect":
-            raise ValidationError("Use external redirect for carts that contain Amazon, Flipkart, or Myntra items.")
-        if has_local_items and payment_method == "external_redirect" and not has_external_items:
-            raise ValidationError("External redirect is only available for online-source items.")
-        if has_external_items and payment_method in {"upi", "online_gateway"}:
-            raise ValidationError("UPI and online gateway payments are only available for local-store orders.")
+        if payment_method == "pay_in_store" and (has_external_items or not has_local_items):
+            raise ValidationError("Pay in store is only available for local-store items.")
 
         order_status = "confirmed" if payment_method in {"cash_on_delivery", "pay_in_store"} else "pending"
-        payment_status = "redirect_required" if payment_method in {"external_redirect", "upi", "online_gateway"} else "pending"
+        payment_status = "redirect_required" if payment_method in {"upi", "online_gateway"} else "pending"
 
         with transaction.atomic():
             order = Order.objects.create(
@@ -1076,7 +1125,6 @@ class CartOrderService:
             order.payment_link = payment_link
             order.save(update_fields=["payment_reference", "payment_link"])
 
-            external_links = []
             merchant_names = set()
             for item in items:
                 external_url = None
@@ -1108,15 +1156,12 @@ class CartOrderService:
                         notification_type="order_update",
                     )
 
-                if external_url:
-                    external_links.append(
-                        {
-                            "product_id": order_item.product_id,
-                            "product_name": order_item.product.name,
-                            "source": order_item.source_name,
-                            "url": external_url,
-                        }
-                    )
+                if order_item.source == "local":
+                    active_lock = _active_deal_lock(user, item.product)
+                    if active_lock:
+                        active_lock.is_active = False
+                        active_lock.status = "used"
+                        active_lock.save(update_fields=["is_active", "status", "updated_at"])
 
             Notification.objects.create(
                 user=user,
@@ -1134,10 +1179,10 @@ class CartOrderService:
                     "payment_status": payment_status,
                     "total_amount": float(total),
                     "merchant_count": len(merchant_names),
-                    "external_items": len(external_links),
+                    "external_items": sum(1 for item in items if item.selected_source in {"amazon", "flipkart", "myntra"}),
                 },
             )
 
             cart.items.all().delete()
 
-        return order, external_links
+        return order, []

@@ -8,6 +8,16 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.http import JsonResponse
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView, SpectacularRedocView
+from apps.users.views import (
+    add_to_basket,
+    barcode_page,
+    basket_page,
+    check_lock_status,
+    clear_scan_history,
+    lock_deal,
+    lookup_barcode,
+    optimize_basket,
+)
 
 from .site_views import (
     AdminDashboardPageView,
@@ -22,8 +32,6 @@ from .site_views import (
     AdminProductsPageView,
     AdminProfilePageView,
     AdminUsersPageView,
-    BarcodeScannerPageView,
-    BasketPageView,
     CartPageView,
     CheckoutPageView,
     DashboardProductDetailPageView,
@@ -31,7 +39,9 @@ from .site_views import (
     DashboardCartAddView,
     DashboardCartRemoveView,
     DashboardCartUpdateView,
+    DealLockAjaxView,
     DealLockPageView,
+    DealLockStatusAjaxView,
     FeatureStatusPageView,
     HomePageView,
     LoginPageView,
@@ -87,6 +97,41 @@ urlpatterns = [
         ),
         name='price_history_tracker',
     ),
+    # Legacy/Doc compatibility redirects
+    path('price_history_tracker.html', FeatureStatusPageView.as_view(
+            extra_context={
+                'feature_title': 'Price History Tracker',
+                'feature_copy': 'Real price history is stored per product. The dedicated chart view still needs a frontend chart wired to those records.',
+                'feature_cta_label': 'Search Products',
+                'feature_cta_url': '/products/search/',
+            }
+        )),
+    path('price_alert.html', FeatureStatusPageView.as_view(
+            extra_context={
+                'feature_title': 'Price Alert Module',
+                'feature_copy': 'The notification model is live, but target-price alert scheduling is not fully wired into the frontend yet.',
+                'feature_cta_label': 'Open Notifications',
+                'feature_cta_url': '/notifications/',
+            }
+        )),
+    path('spending_analysis.html', FeatureStatusPageView.as_view(
+            extra_context={
+                'feature_title': 'Spend Lens',
+                'feature_copy': 'Basket and spending analysis is available through the real cart and recommendation flows. A dedicated analytics page is still pending.',
+                'feature_cta_label': 'Open Dashboard',
+                'feature_cta_url': '/dashboard/',
+            }
+        )),
+    path('gift_cards.html', FeatureStatusPageView.as_view(
+            extra_context={
+                'feature_title': 'Gift Card Feed',
+                'feature_copy': 'No live gift-card partner feed is integrated in this workspace, so this module stays disabled to avoid fake frontend data.',
+                'feature_cta_label': 'Back to Home',
+                'feature_cta_url': '/',
+            }
+        )),
+    path('hot_deals.html', SearchResultsPageView.as_view()),
+    path('grocery_optimization.html', basket_page),
     path(
         'spending-analysis/',
         FeatureStatusPageView.as_view(
@@ -117,14 +162,21 @@ urlpatterns = [
     path('register/merchant/', register_merchant_redirect, name='register_merchant'),
     path('logout/', logout_redirect, name='logout'),
     path('products/search/', SearchResultsPageView.as_view(), name='product_search'),
-    path('products/<int:product_id>/', ProductDetailPageView.as_view(), name='product_detail'),
+    path('product/<int:product_id>/', ProductDetailPageView.as_view(), name='product_detail'),
+    path('products/<int:product_id>/', ProductDetailPageView.as_view(), name='product_detail_legacy'),
+    path('lock-deal/<int:product_id>/', lock_deal, name='lock_deal'),
+    path('lock-status/<int:product_id>/', check_lock_status, name='check_lock_status'),
     path('cart/', CartPageView.as_view(), name='cart'),
     path('dashboard/', UserDashboardPageView.as_view(), name='user_dashboard'),
     path('dashboard/results/', DashboardSearchResultsPageView.as_view(), name='dashboard_results'),
     path('dashboard/product/<int:product_id>/', DashboardProductDetailPageView.as_view(), name='dashboard_product_detail'),
-    path('dashboard/barcode/', BarcodeScannerPageView.as_view(), name='dashboard_barcode'),
+    path('dashboard/barcode/', barcode_page, name='dashboard_barcode'),
+    path('dashboard/barcode/lookup/', lookup_barcode, name='lookup_barcode'),
+    path('dashboard/barcode/clear-history/', clear_scan_history, name='clear_scan_history'),
     path('dashboard/visual-search/', VisualSearchPageView.as_view(), name='dashboard_visual_search'),
-    path('dashboard/basket/', BasketPageView.as_view(), name='dashboard_basket'),
+    path('dashboard/basket/', basket_page, name='dashboard_basket'),
+    path('dashboard/basket/add/', add_to_basket, name='add_to_basket'),
+    path('dashboard/basket/optimize/', optimize_basket, name='optimize_basket'),
     path('dashboard/cart/add/', DashboardCartAddView.as_view(), name='dashboard_cart_add'),
     path('dashboard/cart/update/<int:product_id>/', DashboardCartUpdateView.as_view(), name='dashboard_cart_update'),
     path('dashboard/cart/remove/<int:product_id>/', DashboardCartRemoveView.as_view(), name='dashboard_cart_remove'),
@@ -132,6 +184,8 @@ urlpatterns = [
     path('dashboard/orders/', OrderHistoryPageView.as_view(), name='dashboard_orders'),
     path('dashboard/deal-lock/', DealLockPageView.as_view(), name='dashboard_deal_lock'),
     path('dashboard/deal-lock/<int:product_id>/', DealLockPageView.as_view(), name='dashboard_deal_lock_product'),
+    path('dashboard/deal-lock-ajax/<int:product_id>/', DealLockAjaxView.as_view(), name='dashboard_deal_lock_ajax'),
+    path('dashboard/deal-lock-status/<int:product_id>/', DealLockStatusAjaxView.as_view(), name='dashboard_deal_lock_status'),
     path('dashboard/notifications/', NotificationsPageView.as_view(), name='dashboard_notifications'),
     path('dashboard/profile/', ProfilePageView.as_view(), name='dashboard_profile'),
     path('activity/', UserDashboardPageView.as_view(), name='user_activity'),

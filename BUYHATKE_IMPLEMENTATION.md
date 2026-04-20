@@ -10,42 +10,42 @@ I've successfully transformed DealSphere into a comprehensive shopping assistant
 - **Feature Cards** - Interactive components with hover effects
 - **Extension Promos** - Dedicated sections for browser/mobile apps
 
-### **2. Price History Tracker** (`price_history_tracker.html`)
+### **2. Price History Tracker** (`/price-history/`)
 - **Interactive Charts** - Real-time price visualization with Chart.js
 - **Multi-Platform Support** - Amazon, Flipkart, Local Stores
 - **Price Drop Predictions** - AI-powered forecasting (2-3 days, 1 week, 1 month)
 - **Comparison Tools** - Cross-store price analysis
 - **Smart Alerts** - Customizable threshold notifications
 
-### **3. Hot Deals Section** (`hot_deals.html`)
+### **3. Hot Deals Section** (`/deals/`)
 - **Deal Scanner** - AI-verified deals with quality checks
 - **Filter Pills** - Quick filtering by discount percentages (40-70%+)
 - **Verified Deals** - Only authentic, in-stock products
 - **Store Filtering** - Platform-specific deal browsing
 - **Real-time Updates** - Live deal count and statistics
 
-### **4. Smart Price Alerts** (`price_alert.html`)
+### **4. Smart Price Alerts** (`/price-alert/`)
 - **Custom Thresholds** - Set target prices for any product
 - **Multi-Channel Notifications** - Email, SMS, Push, WhatsApp
 - **Alert Management** - Easy editing and deletion
 - **Performance Tracking** - Success rates and savings metrics
 - **Advanced Settings** - Frequency controls and smart AI alerts
 
-### **5. Spend Lens Dashboard** (`spending_analysis.html`)
+### **5. Spend Lens Dashboard** (`/spending-analysis/`)
 - **Comprehensive Analytics** - Total spending, orders, savings
 - **Category Breakdown** - Detailed spending by product type
 - **Shopping Habits** - Time patterns and platform preferences
 - **Personalized Insights** - AI-driven recommendations
 - **Data Export** - CSV, PDF, JSON export options
 
-### **6. Automated Grocery Optimization** (`grocery_optimization.html`)
+### **6. Automated Grocery Optimization** (`/dashboard/basket/`)
 - **Cart Analysis** - Multi-platform price comparison
 - **Previous Orders** - Quick reorder from history
 - **Platform Comparison** - Amazon Fresh, BigBasket, Local Stores
 - **Smart Suggestions** - Delivery schedules and deal alerts
 - **Item-by-Item Breakdown** - Detailed optimization report
 
-### **7. Gift Cards & Referrals** (`gift_cards.html`)
+### **7. Gift Cards & Referrals** (`/gift-cards/`)
 - **150+ Gift Cards** - Major brands and categories
 - **Cashback & Bonuses** - Exclusive deals on purchases
 - **Referral Program** - Earn ₹100 per referral

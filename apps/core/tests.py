@@ -1,4 +1,6 @@
 from decimal import Decimal
+from datetime import timedelta
+from io import StringIO
 import json
 from pathlib import Path
 from unittest.mock import patch
@@ -7,11 +9,27 @@ from django.test import Client, TestCase
 from django.test import override_settings
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.api.ai_services import RealAIService
+from apps.core.category_seed import CATEGORY_PRODUCT_CATALOG
 from apps.core.catalog_loader import CatalogBootstrapService
-from apps.core.models import Brand, Category, Merchant, Offer, Order, OrderItem, Product
+from apps.core.models import (
+    BasketItem,
+    BasketOptimizationResult,
+    Brand,
+    Category,
+    DealLock,
+    Merchant,
+    Offer,
+    Order,
+    OrderItem,
+    PriceHistory,
+    Product,
+    ScannedProduct,
+)
 from apps.users.services import ProductService
 
 
@@ -325,6 +343,7 @@ class FrontendSmokeTests(TestCase):
         cls.brand = Brand.objects.filter(name__iexact="Codex").first() or Brand.objects.create(name="Codex")
         cls.local_product = Product.objects.create(
             name="Codex Test Phone",
+            barcode="9900112233445",
             category=cls.category,
             brand=cls.brand,
             amazon_price=Decimal("499.00"),
@@ -462,6 +481,8 @@ class FrontendSmokeTests(TestCase):
         self.assertContains(response, "Local Shops")
         self.assertContains(response, "Frontend Merchant")
         self.assertContains(response, "related catalog row")
+        self.assertContains(response, f"/lock-deal/{related_local_product.id}/")
+        self.assertContains(response, "Matched local row")
 
     def test_product_detail_collapses_missing_sources_into_single_note(self):
         isolated_product = Product.objects.create(
@@ -487,6 +508,32 @@ class FrontendSmokeTests(TestCase):
             "No active local merchant offer is attached to this product.",
         )
 
+    def test_product_detail_excludes_search_helpers_from_real_comparison_count(self):
+        local_only_product = Product.objects.create(
+            name="ZXQP Local Only Unique Gadget",
+            category=self.category,
+            brand=self.brand,
+        )
+        Offer.objects.create(
+            product=local_only_product,
+            merchant=self.merchant,
+            price=Decimal("199.00"),
+            original_price=Decimal("249.00"),
+            delivery_time_hours=3,
+            stock_quantity=4,
+            is_active=True,
+        )
+
+        self.client.login(username="frontend-user", password="CodexPass123!")
+        response = self.client.get(f"/dashboard/product/{local_only_product.id}/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["comparison_summary"].available_count, 1)
+        self.assertContains(response, "Search Amazon")
+        self.assertContains(response, "Search Flipkart")
+        self.assertContains(response, "Search Myntra")
+        self.assertContains(response, "not counted as matched comparison prices")
+        self.assertNotContains(response, "Search redirect")
+
     def test_user_frontend_pages_render(self):
         self.client.login(username="frontend-user", password="CodexPass123!")
         for route in [
@@ -506,6 +553,267 @@ class FrontendSmokeTests(TestCase):
             with self.subTest(route=route):
                 response = self.client.get(route)
                 self.assertEqual(response.status_code, 200)
+
+    def test_dashboard_barcode_page_renders_live_scanner_ui(self):
+        self.client.login(username="frontend-user", password="CodexPass123!")
+        response = self.client.get("/dashboard/barcode/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Barcode Scanner")
+        self.assertContains(response, "Align barcode within frame")
+        self.assertContains(response, "Switch to Manual Entry")
+        self.assertContains(response, "Scan History")
+        self.assertContains(response, "Full Comparison")
+
+    def test_lookup_barcode_uses_local_product_and_tracks_session_history(self):
+        self.client.login(username="frontend-user", password="CodexPass123!")
+        response = self.client.post(
+            "/dashboard/barcode/lookup/",
+            data=json.dumps({"barcode": self.local_product.barcode}),
+            content_type="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["success"])
+        self.assertEqual(payload["product"]["name"], self.local_product.name)
+        self.assertEqual(payload["product"]["matched_product_id"], self.local_product.id)
+        self.assertTrue(payload["product"]["deal_lock_available"])
+        self.assertEqual(len(payload["prices"]), 3)
+        self.assertEqual(ScannedProduct.objects.filter(barcode=self.local_product.barcode).count(), 1)
+        self.assertEqual(self.client.session["barcode_scan_history"][0]["barcode"], self.local_product.barcode)
+
+    @patch("apps.users.barcode_lookup.urlopen")
+    def test_lookup_barcode_uses_open_food_facts_fallback(self, mock_urlopen):
+        mock_urlopen.return_value = _MockUrlOpenResponse(
+            {
+                "status": 1,
+                "product": {
+                    "product_name": "Cocoa Crunch Cereal",
+                    "brands": "FreshKart",
+                    "categories": "Breakfast cereals, groceries",
+                    "image_front_small_url": "https://example.com/cereal.jpg",
+                },
+            }
+        )
+
+        self.client.login(username="frontend-user", password="CodexPass123!")
+        response = self.client.post(
+            "/dashboard/barcode/lookup/",
+            data=json.dumps({"barcode": "1234567890123"}),
+            content_type="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["success"])
+        self.assertEqual(payload["product"]["name"], "Cocoa Crunch Cereal")
+        self.assertEqual(payload["product"]["category"], "Groceries")
+        self.assertEqual(payload["product"]["brand"], "FreshKart")
+
+    def test_clear_scan_history_endpoint_resets_session_history(self):
+        self.client.login(username="frontend-user", password="CodexPass123!")
+        self.client.post(
+            "/dashboard/barcode/lookup/",
+            data=json.dumps({"barcode": self.local_product.barcode}),
+            content_type="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        response = self.client.post(
+            "/dashboard/barcode/clear-history/",
+            data=json.dumps({}),
+            content_type="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["success"], True)
+        self.assertEqual(self.client.session.get("barcode_scan_history"), [])
+
+    def test_dashboard_deal_lock_page_renders_management_ui(self):
+        self.client.login(username="frontend-user", password="CodexPass123!")
+        response = self.client.get("/dashboard/deal-lock/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Products with active local offers")
+        self.assertContains(response, self.local_product.name)
+        self.assertContains(response, f"/dashboard/deal-lock/{self.local_product.id}/")
+        self.assertContains(response, "Online match:")
+        self.assertContains(response, "data:image/svg+xml")
+        self.assertContains(response, "Your Reserved Prices")
+        self.assertContains(response, "Price-Match Requests")
+        self.assertNotContains(response, "Select a product first")
+        self.assertNotContains(response, "What Deal-Lock does in DealSphere")
+
+    def test_dashboard_deal_lock_product_supports_internal_online_booking(self):
+        self.client.login(username="frontend-user", password="CodexPass123!")
+        response = self.client.get(f"/dashboard/deal-lock/{self.local_product.id}/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Online vs Offline Comparison")
+        self.assertContains(response, "Buy Now")
+        self.assertContains(response, "Add to Cart")
+        self.assertContains(response, "Matched website row")
+
+    def test_dashboard_product_page_renders_deal_lock_ui(self):
+        self.client.login(username="frontend-user", password="CodexPass123!")
+        response = self.client.get(f"/dashboard/product/{self.local_product.id}/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Deal-Lock")
+        self.assertContains(response, "Online Price")
+        self.assertContains(response, "Local Store Price")
+        self.assertContains(response, "Lock Deal")
+
+    def test_lock_deal_endpoint_creates_or_reuses_active_lock(self):
+        self.client.login(username="frontend-user", password="CodexPass123!")
+
+        first_response = self.client.post(f"/lock-deal/{self.local_product.id}/")
+        self.assertEqual(first_response.status_code, 200)
+        first_payload = first_response.json()
+        self.assertTrue(first_payload["success"])
+        self.assertEqual(first_payload["locked_price"], "450.00")
+        self.assertGreater(first_payload["time_remaining_seconds"], 1700)
+
+        second_response = self.client.post(f"/lock-deal/{self.local_product.id}/")
+        self.assertEqual(second_response.status_code, 200)
+        second_payload = second_response.json()
+        self.assertTrue(second_payload["success"])
+        self.assertEqual(second_payload["locked_price"], "450.00")
+        self.assertEqual(DealLock.objects.filter(user=self.user, product=self.local_product, is_active=True).count(), 1)
+
+    def test_check_lock_status_expires_stale_lock(self):
+        stale_lock = DealLock.objects.create(
+            user=self.user,
+            product=self.local_product,
+            offer=self.local_product.offers.first(),
+            locked_price=Decimal("450.00"),
+            expiry_time=timezone.now() - timedelta(minutes=1),
+            locked_until=timezone.now() - timedelta(minutes=1),
+            is_active=True,
+            status="active",
+            lock_duration_hours=1,
+        )
+
+        self.client.login(username="frontend-user", password="CodexPass123!")
+        response = self.client.get(f"/lock-status/{self.local_product.id}/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["locked"], False)
+
+        stale_lock.refresh_from_db()
+        self.assertFalse(stale_lock.is_active)
+        self.assertEqual(stale_lock.status, "expired")
+
+    def test_checkout_uses_locked_price_and_marks_lock_used(self):
+        self.client.login(username="frontend-user", password="CodexPass123!")
+        self.client.post(f"/lock-deal/{self.local_product.id}/")
+
+        active_offer = self.local_product.offers.get(merchant=self.merchant)
+        active_offer.price = Decimal("520.00")
+        active_offer.save(update_fields=["price", "updated_at"])
+
+        add_response = self.client.post(
+            "/dashboard/cart/add/",
+            {
+                "product_id": self.local_product.id,
+                "quantity": 1,
+                "source": "local",
+                "merchant_id": self.merchant.id,
+                "next": "/dashboard/basket/",
+            },
+        )
+        self.assertEqual(add_response.status_code, 302)
+
+        checkout_response = self.client.post(
+            "/dashboard/checkout/",
+            {
+                "delivery_address": "Locked Address",
+                "payment_method": "cash_on_delivery",
+            },
+        )
+        self.assertEqual(checkout_response.status_code, 200)
+
+        order_item = OrderItem.objects.filter(order__user=self.user, product=self.local_product).latest("created_at")
+        self.assertEqual(order_item.price, Decimal("450.00"))
+
+        lock = DealLock.objects.filter(user=self.user, product=self.local_product).latest("created_at")
+        self.assertFalse(lock.is_active)
+        self.assertEqual(lock.status, "used")
+
+    def test_dashboard_results_category_filters_hide_legacy_duplicate_names(self):
+        legacy_home = Category.objects.create(name="Home & Kitchen")
+        canonical_home = Category.objects.filter(name="Home & Kitchen Appliances").first() or Category.objects.create(
+            name="Home & Kitchen Appliances"
+        )
+        legacy_dresses = Category.objects.create(name="Dresses")
+        apparels = Category.objects.filter(name="Apparels").first() or Category.objects.create(name="Apparels")
+
+        Product.objects.create(
+            name="Legacy Kitchen Item",
+            category=legacy_home,
+            brand=self.brand,
+            amazon_price=Decimal("1499.00"),
+            amazon_url="https://www.amazon.in/s?k=legacy+kitchen+item",
+        )
+        Product.objects.create(
+            name="Canonical Kitchen Item",
+            category=canonical_home,
+            brand=self.brand,
+            amazon_price=Decimal("1599.00"),
+            amazon_url="https://www.amazon.in/s?k=canonical+kitchen+item",
+        )
+        Product.objects.create(
+            name="Legacy Dress Item",
+            category=legacy_dresses,
+            brand=self.brand,
+            amazon_price=Decimal("999.00"),
+            amazon_url="https://www.amazon.in/s?k=legacy+dress+item",
+        )
+        Product.objects.create(
+            name="Canonical Apparel Item",
+            category=apparels,
+            brand=self.brand,
+            amazon_price=Decimal("1099.00"),
+            amazon_url="https://www.amazon.in/s?k=canonical+apparel+item",
+        )
+
+        self.client.login(username="frontend-user", password="CodexPass123!")
+        response = self.client.get("/dashboard/results/")
+        self.assertEqual(response.status_code, 200)
+
+        category_names = [item["name"] for item in response.context["categories"]]
+        self.assertIn("Home & Kitchen Appliances", category_names)
+        self.assertIn("Apparels", category_names)
+        self.assertNotIn("Home & Kitchen", category_names)
+        self.assertNotIn("Dresses", category_names)
+        self.assertEqual(len(category_names), len(set(category_names)))
+
+    def test_dashboard_results_filters_products_by_selected_category(self):
+        office_category = Category.objects.filter(name="Office Products").first() or Category.objects.create(name="Office Products")
+        electronics_category = Category.objects.filter(name="Electronics").first() or Category.objects.create(name="Electronics")
+        office_product = Product.objects.create(name="Codex Office Chair", category=office_category, brand=self.brand)
+        electronics_product = Product.objects.create(name="Codex Tablet Pro", category=electronics_category, brand=self.brand)
+
+        Offer.objects.create(
+            product=office_product,
+            merchant=self.merchant,
+            price=Decimal("3200.00"),
+            original_price=Decimal("4200.00"),
+            delivery_time_hours=4,
+            stock_quantity=6,
+            is_active=True,
+        )
+        Offer.objects.create(
+            product=electronics_product,
+            merchant=self.merchant,
+            price=Decimal("14200.00"),
+            original_price=Decimal("15900.00"),
+            delivery_time_hours=5,
+            stock_quantity=4,
+            is_active=True,
+        )
+
+        self.client.login(username="frontend-user", password="CodexPass123!")
+        response = self.client.get("/dashboard/results/?category=Office+Products")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Codex Office Chair")
+        self.assertNotContains(response, "Codex Tablet Pro")
+        self.assertTrue(all(product.category.name == "Office Products" for product in response.context["products"]))
 
     @patch("dealsphere.site_views.RealAIService.identify_product")
     def test_visual_search_dashboard_page_processes_uploaded_image(self, mock_identify):
@@ -610,7 +918,99 @@ class FrontendSmokeTests(TestCase):
         self.assertEqual(response.context["current_cart_savings"], 50.0)
         self.assertNotEqual(misleading_product.id, response.context["optimization"]["best_option"]["items"][0]["product_id"])
 
-    def test_myntra_only_checkout_uses_external_redirect(self):
+    def test_dashboard_basket_page_renders_smart_optimizer_workspace(self):
+        self.client.login(username="frontend-user", password="CodexPass123!")
+        response = self.client.get("/dashboard/basket/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Smart Basket Optimizer")
+        self.assertContains(response, "Build your split-purchase basket")
+        self.assertContains(response, "Optimize Basket")
+        self.assertTemplateUsed(response, "users/basket.html")
+
+    def test_add_to_basket_endpoint_creates_optimizer_item(self):
+        self.client.login(username="frontend-user", password="CodexPass123!")
+        response = self.client.post(
+            "/dashboard/basket/add/",
+            data=json.dumps(
+                {
+                    "product_name": "Codex Grocery Pack",
+                    "category": "Groceries",
+                    "quantity": 3,
+                    "target_price": "120.00",
+                }
+            ),
+            content_type="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["success"])
+        self.assertEqual(payload["item_data"]["category"], "Groceries")
+        self.assertTrue(
+            BasketItem.objects.filter(
+                user=self.user,
+                product_name="Codex Grocery Pack",
+                category="Groceries",
+                quantity=3,
+            ).exists()
+        )
+
+    def test_optimize_basket_endpoint_returns_results_and_saves_records(self):
+        station_category = Category.objects.filter(name="Stationery").first() or Category.objects.create(name="Stationery")
+        station_product = Product.objects.create(
+            name="Codex Pen Set",
+            category=station_category,
+            brand=self.brand,
+            amazon_price=Decimal("120.00"),
+        )
+        Offer.objects.create(
+            product=station_product,
+            merchant=self.merchant,
+            price=Decimal("95.00"),
+            original_price=Decimal("120.00"),
+            delivery_time_hours=2,
+            stock_quantity=12,
+            is_active=True,
+        )
+
+        self.client.login(username="frontend-user", password="CodexPass123!")
+        response = self.client.post(
+            "/dashboard/basket/optimize/",
+            data=json.dumps(
+                {
+                    "total_budget": "600.00",
+                    "items": [
+                        {
+                            "product_name": "Codex Pen Set",
+                            "category": "Stationery",
+                            "quantity": 2,
+                            "target_price": "100.00",
+                        },
+                        {
+                            "product_name": "Codex Grocery Pack",
+                            "category": "Groceries",
+                            "quantity": 1,
+                            "target_price": "200.00",
+                        },
+                    ],
+                }
+            ),
+            content_type="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["success"])
+        self.assertEqual(len(payload["items"]), 2)
+        self.assertIn(payload["budget_status"], {"within", "over"})
+        self.assertIn("split_summary", payload)
+        self.assertTrue(BasketItem.objects.filter(user=self.user, product_name="Codex Pen Set").exists())
+        self.assertEqual(BasketOptimizationResult.objects.filter(user=self.user).count(), 2)
+        self.assertTrue(any(item["recommended_source"] in {"Online", "Local"} for item in payload["items"]))
+
+    def test_myntra_only_checkout_stays_inside_dealsphere(self):
         self.client.login(username="frontend-user", password="CodexPass123!")
         add_response = self.client.post(
             "/dashboard/cart/add/",
@@ -631,8 +1031,26 @@ class FrontendSmokeTests(TestCase):
         self.assertEqual(checkout_response.status_code, 200)
         self.assertTrue(checkout_response.context["has_external_items"])
         self.assertFalse(checkout_response.context["has_local_items"])
-        self.assertEqual(len(checkout_response.context["payment_choices"]), 1)
-        self.assertEqual(checkout_response.context["payment_choices"][0].value, "external_redirect")
+        payment_values = [option.value for option in checkout_response.context["payment_choices"]]
+        self.assertIn("upi", payment_values)
+        self.assertIn("cash_on_delivery", payment_values)
+        self.assertIn("online_gateway", payment_values)
+        self.assertNotIn("external_redirect", payment_values)
+        self.assertNotIn("pay_in_store", payment_values)
+
+        placed_response = self.client.post(
+            "/dashboard/checkout/",
+            {
+                "delivery_address": "Online checkout address",
+                "payment_method": "cash_on_delivery",
+            },
+        )
+        self.assertEqual(placed_response.status_code, 200)
+        order = Order.objects.filter(user=self.user).latest("created_at")
+        self.assertEqual(order.payment_method, "cash_on_delivery")
+        self.assertEqual(order.items.count(), 1)
+        self.assertEqual(order.items.first().source, "myntra")
+        self.assertIsNone(order.items.first().merchant)
 
     def test_dashboard_checkout_creates_real_order(self):
         self.client.login(username="frontend-user", password="CodexPass123!")
@@ -756,10 +1174,62 @@ class FrontendSmokeTests(TestCase):
 
         self.client.logout()
         self.client.login(username="frontend-admin", password="CodexPass123!")
-        self.assertEqual(self.client.get("/dashboard/admin/").status_code, 200)
+        for route in [
+            "/dashboard/admin/",
+            "/dashboard/admin/users/",
+            "/dashboard/admin/merchants/",
+            "/dashboard/admin/products/",
+            "/dashboard/admin/deals/",
+            "/dashboard/admin/data/",
+            "/dashboard/admin/ml/",
+            "/dashboard/admin/notifications/",
+            "/dashboard/admin/analytics/",
+            "/dashboard/admin/logs/",
+            "/dashboard/admin/profile/",
+        ]:
+            with self.subTest(route=route):
+                self.assertEqual(self.client.get(route).status_code, 200)
         legacy_response = self.client.get("/admin/dashboard/")
         self.assertEqual(legacy_response.status_code, 302)
         self.assertEqual(legacy_response.url, "/dashboard/admin/")
+
+    def test_admin_data_page_exposes_api_configuration(self):
+        self.client.login(username="frontend-admin", password="CodexPass123!")
+        response = self.client.get("/dashboard/admin/data/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "External API Connections")
+        self.assertContains(response, "Admin API Routes")
+        self.assertContains(response, "/api/v1/admin/dashboard/")
+
+    def test_admin_product_edit_supports_myntra_fields(self):
+        self.client.login(username="frontend-admin", password="CodexPass123!")
+        response = self.client.post(
+            "/dashboard/admin/products/",
+            {
+                "action": "update",
+                "product_id": self.local_product.id,
+                "name": self.local_product.name,
+                "barcode": self.local_product.barcode,
+                "category": self.category.name,
+                "brand": self.brand.name,
+                "description": "Updated through admin",
+                "amazon_price": "499.00",
+                "flipkart_price": "479.00",
+                "myntra_price": "489.00",
+                "amazon_rating": "4.5",
+                "flipkart_rating": "4.3",
+                "myntra_rating": "4.1",
+                "amazon_url": "https://example.com/amazon-test-phone",
+                "flipkart_url": "https://example.com/flipkart-test-phone",
+                "myntra_url": "https://example.com/myntra-test-phone",
+                "image_url": "https://example.com/test-phone.jpg",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.local_product.refresh_from_db()
+        self.assertEqual(self.local_product.myntra_price, Decimal("489.00"))
+        self.assertEqual(self.local_product.myntra_url, "https://example.com/myntra-test-phone")
+        self.assertEqual(self.local_product.myntra_rating, Decimal("4.10"))
 
     def test_external_barcode_lookup_uses_dataset(self):
         result = RealAIService.barcode_search("00000092")
@@ -778,6 +1248,28 @@ class FrontendSmokeTests(TestCase):
         self.assertEqual(prediction["status"], "heuristic_fallback")
         self.assertEqual(len(prediction["predictions"]), 5)
         self.assertIn("fallback_basis", prediction)
+
+    def test_dense_history_price_prediction_uses_lstm_forecast(self):
+        product = Product.objects.create(
+            name="Dense History Product",
+            category=self.category,
+            brand=self.brand,
+            amazon_price=Decimal("640.00"),
+            amazon_url="https://example.com/dense-history",
+        )
+        for offset, price in enumerate(["699.00", "684.00", "676.00", "661.00", "649.00", "640.00"], start=1):
+            PriceHistory.objects.create(
+                product=product,
+                source="amazon",
+                price=Decimal(price),
+                created_at=timezone.now() - timedelta(days=(7 - offset)),
+            )
+
+        prediction = RealAIService.predict_price(product.id, 4)
+        self.assertEqual(prediction["status"], "ok")
+        self.assertEqual(prediction.get("model_type"), "lstm")
+        self.assertEqual(len(prediction["predictions"]), 4)
+        self.assertEqual(prediction.get("sequence_length_used"), 4)
 
     def test_visual_search_endpoint_uses_local_dataset(self):
         dataset_dir = Path(__file__).resolve().parents[2] / "dataset" / "retail_product_checkout" / "val2019"
@@ -1168,6 +1660,26 @@ class WorkflowApiSecurityTests(TestCase):
         response = self.api_client.get("/api/v1/admin/dashboard/")
         self.assertEqual(response.status_code, 200)
 
+    def test_admin_products_api_exposes_all_online_sources(self):
+        category = Category.objects.filter(name__iexact="Electronics").first() or Category.objects.create(name="Electronics")
+        product = Product.objects.create(
+            name="Admin API Product",
+            category=category,
+            amazon_price=Decimal("899.00"),
+            flipkart_price=Decimal("879.00"),
+            myntra_price=Decimal("859.00"),
+            amazon_url="https://example.com/admin-amazon-product",
+            flipkart_url="https://example.com/admin-flipkart-product",
+            myntra_url="https://example.com/admin-myntra-product",
+        )
+
+        self.api_client.login(username="api-admin", password="ApiPass123!")
+        response = self.api_client.get("/api/v1/admin/products/")
+        self.assertEqual(response.status_code, 200)
+        matching = next(item for item in response.data if item["id"] == product.id)
+        self.assertEqual(str(matching["myntra_price"]), "859.00")
+        self.assertEqual(matching["myntra_url"], "https://example.com/admin-myntra-product")
+
     def test_merchant_api_blocks_non_merchant_user(self):
         self.api_client.login(username="api-user", password="ApiPass123!")
         response = self.api_client.get("/api/v1/merchants/offers/")
@@ -1262,3 +1774,51 @@ class WorkflowApiSecurityTests(TestCase):
         admin_orders = self.api_client.get("/api/v1/admin/orders/")
         self.assertEqual(admin_orders.status_code, 200)
         self.assertGreaterEqual(len(admin_orders.data), 1)
+
+
+class CategorySeedCommandTests(TestCase):
+    def test_seed_category_products_command_creates_expected_categories_and_products(self):
+        stdout = StringIO()
+
+        call_command("seed_category_products", stdout=stdout)
+
+        self.assertEqual(
+            Category.objects.filter(name__in=CATEGORY_PRODUCT_CATALOG.keys()).count(),
+            len(CATEGORY_PRODUCT_CATALOG),
+        )
+        expected_product_count = sum(len(products) for products in CATEGORY_PRODUCT_CATALOG.values())
+        self.assertEqual(
+            Product.objects.filter(
+                name__in=[name for items in CATEGORY_PRODUCT_CATALOG.values() for name in items]
+            ).count(),
+            expected_product_count,
+        )
+        self.assertIn("Category product seed complete", stdout.getvalue())
+
+        electronics = Category.objects.get(name="Electronics")
+        smartphone = Product.objects.get(name="Smartphone")
+        self.assertEqual(smartphone.category_id, electronics.id)
+        self.assertIn("Sample Smartphone entry", smartphone.description)
+        self.assertIsNotNone(smartphone.amazon_price)
+        self.assertIn("amazon.in", smartphone.amazon_url)
+
+    def test_seed_category_products_command_is_idempotent(self):
+        call_command("seed_category_products")
+        initial_category_count = Category.objects.count()
+        initial_product_count = Product.objects.count()
+
+        call_command("seed_category_products")
+
+        self.assertEqual(Category.objects.count(), initial_category_count)
+        self.assertEqual(Product.objects.count(), initial_product_count)
+
+    def test_seed_category_products_command_backfills_missing_sample_marketplace_data(self):
+        electronics = Category.objects.create(name="Electronics")
+        Product.objects.create(name="Smartphone", category=electronics, description="Existing sample")
+
+        call_command("seed_category_products")
+
+        smartphone = Product.objects.get(name="Smartphone", category=electronics)
+        self.assertEqual(smartphone.description, "Existing sample")
+        self.assertIsNotNone(smartphone.amazon_price)
+        self.assertIn("amazon.in", smartphone.amazon_url)

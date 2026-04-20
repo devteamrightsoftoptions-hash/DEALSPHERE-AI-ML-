@@ -44,6 +44,7 @@
         border: 2px solid rgba(226,232,240,0.9);
         background: #f8fafc;
         position: relative;
+        transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
     }
 
     .compare-slot--amazon   { border-color: #FF9900; }
@@ -51,6 +52,7 @@
     .compare-slot--myntra   { border-color: #FF3F6C; }
     .compare-slot--local    { border-color: #10b981; }
     .compare-slot--cheapest { box-shadow: 0 0 0 3px rgba(16,185,129,0.25); }
+    .compare-slot:hover { transform: translateY(-2px); box-shadow: 0 14px 28px rgba(15,23,42,0.08); }
 
     .compare-slot-label {
         font-size: 0.72rem;
@@ -73,6 +75,20 @@
         color: #94a3b8;
         margin-top: 2px;
     }
+
+    .compare-slot-match-note {
+        color: #475569;
+        margin-top: 0.45rem;
+    }
+
+    .compare-slot-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.55rem;
+        margin-top: 0.85rem;
+    }
+
+    .compare-slot-actions form { margin: 0; }
 
     .cheapest-badge {
         position: absolute;
@@ -153,6 +169,98 @@
         border-color: #6366f1;
     }
 
+    .lockable-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 1rem;
+    }
+
+    .lockable-product-card {
+        display: block;
+        padding: 1rem;
+        border-radius: 1.1rem;
+        border: 1px solid rgba(15,23,42,0.08);
+        background: #f8fafc;
+        text-decoration: none;
+        color: inherit;
+        transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    }
+
+    .lockable-product-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 12px 28px -18px rgba(15,23,42,0.35);
+        border-color: rgba(99,102,241,0.35);
+    }
+
+    .lockable-product-media {
+        height: 124px;
+        border-radius: 0.95rem;
+        background: linear-gradient(135deg, rgba(99,102,241,0.08), rgba(16,185,129,0.08));
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 0.9rem;
+        overflow: hidden;
+    }
+
+    .lockable-product-media img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        padding: 0;
+    }
+
+    .lockable-product-fallback {
+        font-size: 1.8rem;
+        color: #6366f1;
+    }
+
+    .lockable-product-name {
+        font-size: 1rem;
+        font-weight: 800;
+        color: #0f172a;
+        line-height: 1.35;
+        min-height: 2.7rem;
+    }
+
+    .lockable-product-meta {
+        font-size: 0.78rem;
+        color: #64748b;
+        margin-top: 0.25rem;
+    }
+
+    .lockable-product-price {
+        font-size: 1.35rem;
+        font-weight: 900;
+        color: #2563eb;
+        line-height: 1.1;
+    }
+
+    .lockable-product-foot {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        gap: 0.75rem;
+        margin-top: 0.9rem;
+    }
+
+    .lockable-product-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.28rem 0.65rem;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 800;
+        background: rgba(99,102,241,0.08);
+        color: #4f46e5;
+    }
+
+    .lockable-product-chip.locked {
+        background: rgba(16,185,129,0.12);
+        color: #059669;
+    }
+
     /* PMR list */
     .pmr-row {
         padding: 0.85rem 0;
@@ -198,8 +306,7 @@
             <div class="dl-section-label mt-2">Online vs Offline Comparison</div>
             <div class="compare-strip">
                 {% for slot in online_slots %}
-                <a href="{{ slot.url }}" target="_blank" rel="noopener noreferrer"
-                   class="compare-slot compare-slot--{{ slot.source }} {% if slot.is_cheapest %}compare-slot--cheapest{% endif %} text-decoration-none">
+                <div class="compare-slot compare-slot--{{ slot.source }} {% if slot.is_cheapest %}compare-slot--cheapest{% endif %}">
                     {% if slot.is_cheapest %}<span class="cheapest-badge">Cheapest Online</span>{% endif %}
                     <div class="compare-slot-label">
                         {% if slot.source == 'amazon' %}<i class="fab fa-amazon me-1" style="color:#FF9900"></i>
@@ -214,9 +321,42 @@
                     <div class="compare-slot-price" style="font-size:0.9rem;color:#94a3b8;">Not listed</div>
                     <div class="compare-slot-sub">Tap to search</div>
                     {% endif %}
-                </a>
+                    {% if slot.match_type == 'catalog_match' and slot.product_name != selected_product.name %}
+                    <div class="compare-slot-sub compare-slot-match-note">
+                        Matched website row: {{ slot.product_name }}
+                    </div>
+                    {% endif %}
+                    {% if user.is_authenticated and not user.is_staff and not user.is_merchant %}
+                    <div class="compare-slot-actions">
+                        <form method="post" action="{% url 'dashboard_cart_add' %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="product_id" value="{{ slot.product_id }}">
+                            <input type="hidden" name="quantity" value="1">
+                            <input type="hidden" name="source" value="{{ slot.source }}">
+                            <input type="hidden" name="next" value="{% url 'dashboard_basket' %}">
+                            <button type="submit" class="btn-premium btn-premium-primary btn-sm w-100">Add to Cart</button>
+                        </form>
+                        <form method="post" action="{% url 'dashboard_cart_add' %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="product_id" value="{{ slot.product_id }}">
+                            <input type="hidden" name="quantity" value="1">
+                            <input type="hidden" name="source" value="{{ slot.source }}">
+                            <input type="hidden" name="next" value="{% url 'dashboard_checkout' %}">
+                            <button type="submit" class="btn-premium btn-premium-secondary btn-sm w-100">Buy Now</button>
+                        </form>
+                    </div>
+                    {% else %}
+                    <a href="{% url 'login' %}" class="btn-premium btn-premium-primary btn-sm w-100 mt-3 text-center">Login to continue</a>
+                    {% endif %}
+                </div>
                 {% endfor %}
             </div>
+            {% if not online_slots %}
+            <div class="small text-secondary mb-3 p-3 bg-light rounded-3">
+                <i class="fas fa-circle-info me-1"></i>
+                No bookable online match is attached to this product in the website catalog right now.
+            </div>
+            {% endif %}
 
             {% if online_baseline_price %}
             <div class="small p-2 rounded-3 mb-3" style="background:rgba(99,102,241,0.06);border:1px solid rgba(99,102,241,0.15);">
@@ -253,7 +393,7 @@
                                 <div class="mt-2 small fw-bold text-success">
                                     <i class="fas fa-lock me-1"></i>
                                     Locked at Rs.{{ offer.active_lock.locked_price }}
-                                    — expires {{ offer.active_lock.locked_until|timesince }} from now
+                                    — expires in {{ offer.active_lock.locked_until|timeuntil }}
                                 </div>
                                 {% endif %}
                             </div>
@@ -284,7 +424,7 @@
             <div class="small text-secondary mt-3 p-3 bg-light rounded-3">
                 <i class="fas fa-store-slash me-1"></i>
                 No local merchant offers are active for this product.
-                Deal-Lock works with local store prices — online products can be accessed directly via the links above.
+                Online matches can still be booked inside DealSphere from the comparison cards above.
             </div>
             {% endif %}
         </article>
@@ -292,11 +432,56 @@
         {% else %}
         <article class="dl-card">
             <div class="dl-section-label">Deal-Lock</div>
-            <h4 class="fw-bold mb-2">Select a product first</h4>
-            <p class="text-secondary mb-4">
-                Deal-Lock reserves a local merchant's price for a fixed time so you can buy later at the same price.
-                Find a product in search results and click <strong>Request Local Price Match</strong> or open a product detail page.
-            </p>
+            <h4 class="fw-bold mb-2">Products with active local offers</h4>
+            <p class="text-secondary mb-4">Choose a product below to open its live local merchant prices and lock the current deal.</p>
+            {% if lockable_products %}
+            <div class="lockable-grid">
+                {% for item in lockable_products %}
+                <a href="{% url 'dashboard_deal_lock_product' item.id %}" class="lockable-product-card">
+                    <div class="lockable-product-media">
+                        {% if item.image_url %}
+                        <img src="{{ item.image_url }}" alt="{{ item.name }}">
+                        {% else %}
+                        <div class="lockable-product-fallback"><i class="fas fa-box-open"></i></div>
+                        {% endif %}
+                    </div>
+                    <div class="small text-secondary text-uppercase fw-bold mb-1">{{ item.category_name }}</div>
+                    <div class="lockable-product-name">{{ item.name|truncatechars:44 }}</div>
+                    <div class="lockable-product-meta">
+                        {{ item.best_local.merchant }} · {{ item.active_offer_count }} local offer{{ item.active_offer_count|pluralize }}
+                    </div>
+                    {% if item.best_online %}
+                    <div class="lockable-product-meta">
+                        Online match: {{ item.best_online.merchant }} · Rs.{{ item.best_online.price|floatformat:0 }}
+                    </div>
+                    {% endif %}
+                    <div class="lockable-product-foot">
+                        <div>
+                            <div class="lockable-product-price">Rs.{{ item.best_local.price|floatformat:0 }}</div>
+                            <div class="small text-secondary">
+                                <i class="fas fa-truck-fast me-1"></i>{{ item.best_local.delivery_time_hours }}h delivery
+                            </div>
+                        </div>
+                        <div class="text-end">
+                            {% if item.active_lock %}
+                            <span class="lockable-product-chip locked"><i class="fas fa-lock"></i>Locked</span>
+                            {% elif item.savings and item.savings.cheaper == 'local' %}
+                            <span class="lockable-product-chip">Best local</span>
+                            {% else %}
+                            <span class="lockable-product-chip">Open</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </a>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="small text-secondary mt-3 p-3 bg-light rounded-3">
+                <i class="fas fa-store-slash me-1"></i>
+                No products with both an active local merchant offer and a bookable online match are available on the website right now.
+            </div>
+            {% endif %}
+            {% comment %}
             <div class="p-3 rounded-3 mb-4" style="background:#f0fdf4;border:1.5px solid #6ee7b7;">
                 <div class="fw-bold mb-1"><i class="fas fa-bolt text-success me-1"></i>How Deal-Lock works</div>
                 <ol class="small text-secondary mb-0 ps-3">
@@ -309,6 +494,7 @@
             <a href="{% url 'dashboard_results' %}" class="btn-premium btn-premium-primary">
                 <i class="fas fa-magnifying-glass me-1"></i>Browse Products
             </a>
+            {% endcomment %}
         </article>
         {% endif %}
     </div>

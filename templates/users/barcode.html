@@ -5,52 +5,577 @@
 {% block extra_css %}
 {{ block.super }}
 <style>
-    .barcode-grid {
+    .barcode-shell {
         display: grid;
-        grid-template-columns: 0.9fr 1.1fr;
-        gap: 1.5rem;
+        gap: 1.4rem;
     }
 
-    .barcode-card,
-    .barcode-result-card,
-    .barcode-price-card {
-        padding: 1.5rem;
-        border-radius: 1.5rem;
+    .barcode-header-card,
+    .scanner-card,
+    .history-card,
+    .result-card {
         background: #ffffff;
         border: 1px solid rgba(15, 23, 42, 0.06);
+        border-radius: 1.5rem;
         box-shadow: var(--shadow-sm);
-        min-width: 0;
+        padding: 1.5rem;
     }
 
-    .barcode-stack {
+    .barcode-layout {
         display: grid;
-        gap: 1rem;
+        grid-template-columns: minmax(0, 0.98fr) minmax(0, 1.02fr);
+        gap: 1.4rem;
+        align-items: start;
     }
 
-    .barcode-match-grid {
+    .scanner-column,
+    .result-column {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-        gap: 1rem;
+        gap: 1.4rem;
+    }
+
+    .scanner-shell {
+        position: relative;
+        overflow: hidden;
+        min-height: 360px;
+        border-radius: 1.35rem;
+        background:
+            radial-gradient(circle at top left, rgba(37, 99, 235, 0.20), transparent 34%),
+            radial-gradient(circle at bottom right, rgba(239, 68, 68, 0.16), transparent 30%),
+            linear-gradient(180deg, #0f172a 0%, #111827 100%);
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
+    }
+
+    .scanner-shell.is-success {
+        border-color: rgba(34, 197, 94, 0.9);
+        box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.16), 0 24px 44px -30px rgba(34, 197, 94, 0.65);
+    }
+
+    .scanner-shell.is-manual {
+        min-height: 220px;
+    }
+
+    .scanner-live-target,
+    .scanner-video-fallback {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        background: transparent;
+    }
+
+    .scanner-live-target video,
+    .scanner-live-target canvas {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    .scanner-video-fallback {
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    .scanner-overlay {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        pointer-events: none;
+    }
+
+    .scanner-frame {
+        position: relative;
+        width: min(82%, 360px);
+        height: min(56%, 220px);
+        border-radius: 1.25rem;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        background: rgba(15, 23, 42, 0.12);
+        box-shadow: inset 0 0 0 999px rgba(15, 23, 42, 0.12);
+        overflow: hidden;
+    }
+
+    .scanner-corner {
+        position: absolute;
+        width: 34px;
+        height: 34px;
+        border-color: #ffffff;
+        border-style: solid;
+        border-width: 0;
+        opacity: 0.94;
+    }
+
+    .scanner-corner.top-left {
+        top: 12px;
+        left: 12px;
+        border-top-width: 4px;
+        border-left-width: 4px;
+        border-top-left-radius: 12px;
+    }
+
+    .scanner-corner.top-right {
+        top: 12px;
+        right: 12px;
+        border-top-width: 4px;
+        border-right-width: 4px;
+        border-top-right-radius: 12px;
+    }
+
+    .scanner-corner.bottom-left {
+        bottom: 12px;
+        left: 12px;
+        border-bottom-width: 4px;
+        border-left-width: 4px;
+        border-bottom-left-radius: 12px;
+    }
+
+    .scanner-corner.bottom-right {
+        bottom: 12px;
+        right: 12px;
+        border-bottom-width: 4px;
+        border-right-width: 4px;
+        border-bottom-right-radius: 12px;
+    }
+
+    .scan-line {
+        position: absolute;
+        left: 10px;
+        right: 10px;
+        top: 0;
+        height: 2px;
+        background: linear-gradient(90deg, transparent, rgba(248, 113, 113, 0.4), #ef4444, rgba(248, 113, 113, 0.4), transparent);
+        box-shadow: 0 0 12px rgba(239, 68, 68, 0.9);
+        animation: scanline 1.5s linear infinite alternate;
+    }
+
+    @keyframes scanline {
+        0% { top: 10px; }
+        100% { top: calc(100% - 10px); }
+    }
+
+    .scanner-instruction {
+        position: absolute;
+        left: 50%;
+        bottom: 18px;
+        transform: translateX(-50%);
+        padding: 0.65rem 1rem;
+        border-radius: 999px;
+        background: rgba(15, 23, 42, 0.7);
+        color: #ffffff;
+        font-size: 0.9rem;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+        backdrop-filter: blur(10px);
+    }
+
+    .scanner-status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.7rem 1rem;
+        border-radius: 999px;
+        background: rgba(37, 99, 235, 0.10);
+        color: #1d4ed8;
+        font-weight: 700;
+    }
+
+    .scanner-status-pill.is-error {
+        background: rgba(239, 68, 68, 0.10);
+        color: #b91c1c;
+    }
+
+    .detected-code-card {
         margin-top: 1rem;
+        padding: 1rem 1.1rem;
+        border-radius: 1.15rem;
+        background: #f8fafc;
+        border: 1px solid rgba(148, 163, 184, 0.18);
     }
 
-    .barcode-similar-card {
+    .detected-code-label {
+        display: block;
+        font-size: 0.78rem;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #64748b;
+        margin-bottom: 0.35rem;
+    }
+
+    .detected-code-value {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+        font-size: 1.25rem;
+        font-weight: 800;
+        color: #0f172a;
+    }
+
+    .scanner-controls,
+    .manual-controls,
+    .result-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.85rem;
+    }
+
+    .manual-panel {
+        margin-top: 1rem;
+        padding: 1rem;
+        border-radius: 1.2rem;
+        background: #f8fafc;
+        border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+
+    .manual-panel[hidden] {
+        display: none !important;
+    }
+
+    .manual-input-group {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0.8rem;
+    }
+
+    .history-header {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        align-items: center;
+        margin-bottom: 1rem;
+    }
+
+    .history-list {
+        display: grid;
+        gap: 0.75rem;
+    }
+
+    .history-item {
+        padding: 0.95rem 1rem;
+        border-radius: 1rem;
+        border: 1px solid rgba(148, 163, 184, 0.16);
+        background: #f8fafc;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .history-item:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 16px 28px -24px rgba(15, 23, 42, 0.28);
+    }
+
+    .history-item-main {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 0.8rem;
+    }
+
+    .history-product {
+        font-weight: 800;
+        color: #0f172a;
+    }
+
+    .history-meta {
+        font-size: 0.9rem;
+        color: #64748b;
+    }
+
+    .history-empty {
         padding: 1rem;
         border-radius: 1rem;
         background: #f8fafc;
-        border: 1px solid rgba(15, 23, 42, 0.06);
-        min-width: 0;
+        border: 1px dashed rgba(148, 163, 184, 0.4);
+        color: #64748b;
+        text-align: center;
     }
 
-    .barcode-price-card .d-flex,
-    .barcode-result-card .d-flex {
+    .result-card {
+        min-height: 100%;
+    }
+
+    .result-empty-state {
+        display: grid;
+        place-items: center;
+        min-height: 620px;
+        border: 1px dashed rgba(148, 163, 184, 0.35);
+        border-radius: 1.3rem;
+        background:
+            radial-gradient(circle at top right, rgba(59, 130, 246, 0.08), transparent 32%),
+            radial-gradient(circle at bottom left, rgba(16, 185, 129, 0.10), transparent 28%),
+            #f8fafc;
+        color: #64748b;
+        text-align: center;
+        padding: 2rem;
+    }
+
+    .result-loading[hidden],
+    .result-content[hidden] {
+        display: none !important;
+    }
+
+    .loading-skeleton {
+        display: grid;
+        gap: 1rem;
+        animation: fade-in 0.25s ease;
+    }
+
+    .skeleton-block {
+        border-radius: 1rem;
+        background: linear-gradient(90deg, rgba(226, 232, 240, 0.7), rgba(241, 245, 249, 1), rgba(226, 232, 240, 0.7));
+        background-size: 200% 100%;
+        animation: shimmer 1.2s linear infinite;
+    }
+
+    .skeleton-block.hero {
+        height: 180px;
+    }
+
+    .skeleton-block.row {
+        height: 54px;
+    }
+
+    @keyframes shimmer {
+        0% { background-position: 200% 0; }
+        100% { background-position: -200% 0; }
+    }
+
+    .result-content {
+        animation: fade-in 0.4s ease;
+    }
+
+    @keyframes fade-in {
+        from { opacity: 0; transform: translateY(8px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    .result-top {
+        display: grid;
+        grid-template-columns: 152px minmax(0, 1fr);
+        gap: 1rem;
+        align-items: start;
+        margin-bottom: 1rem;
+    }
+
+    .result-image-wrap {
+        width: 152px;
+        height: 152px;
+        border-radius: 1.2rem;
+        overflow: hidden;
+        background: linear-gradient(135deg, #eef2ff, #dcfce7);
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+    }
+
+    .result-image-wrap img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    .result-meta-row {
+        display: flex;
         flex-wrap: wrap;
-        align-items: flex-start;
+        gap: 0.7rem;
+        margin-bottom: 0.75rem;
     }
 
-    @media (max-width: 991px) {
-        .barcode-grid {
+    .category-pill,
+    .barcode-pill,
+    .recommendation-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.5rem 0.85rem;
+        border-radius: 999px;
+        font-weight: 800;
+        font-size: 0.88rem;
+    }
+
+    .category-pill.is-electronics { background: rgba(37, 99, 235, 0.12); color: #1d4ed8; }
+    .category-pill.is-groceries { background: rgba(34, 197, 94, 0.12); color: #15803d; }
+    .category-pill.is-stationery { background: rgba(245, 158, 11, 0.16); color: #b45309; }
+    .category-pill.is-apparel { background: rgba(236, 72, 153, 0.12); color: #be185d; }
+    .barcode-pill { background: #eef2ff; color: #4f46e5; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .recommendation-pill { background: rgba(15, 23, 42, 0.06); color: #0f172a; }
+
+    .best-deal-banner,
+    .showrooming-banner {
+        margin: 1rem 0;
+        padding: 1rem 1.1rem;
+        border-radius: 1.15rem;
+        color: #ffffff;
+        box-shadow: 0 20px 36px -28px rgba(15, 23, 42, 0.34);
+    }
+
+    .best-deal-banner {
+        background: linear-gradient(135deg, #15803d, #22c55e);
+    }
+
+    .showrooming-banner.is-warning {
+        background: linear-gradient(135deg, #f97316, #fb923c);
+    }
+
+    .showrooming-banner.is-success {
+        background: linear-gradient(135deg, #0f766e, #14b8a6);
+    }
+
+    .price-table-wrap {
+        overflow: hidden;
+        border-radius: 1.2rem;
+        border: 1px solid rgba(148, 163, 184, 0.16);
+        background: #ffffff;
+    }
+
+    .price-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    .price-table th,
+    .price-table td {
+        padding: 0.95rem 1rem;
+        text-align: left;
+        border-bottom: 1px solid rgba(226, 232, 240, 0.85);
+    }
+
+    .price-table thead th {
+        font-size: 0.76rem;
+        font-weight: 900;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: #64748b;
+        background: #f8fafc;
+    }
+
+    .price-table tbody tr:nth-child(even) {
+        background: rgba(248, 250, 252, 0.78);
+    }
+
+    .price-table tbody tr.is-best {
+        background: rgba(254, 240, 138, 0.34);
+    }
+
+    .price-source-main {
+        font-weight: 800;
+        color: #0f172a;
+    }
+
+    .price-source-meta {
+        font-size: 0.88rem;
+        color: #64748b;
+    }
+
+    .price-value {
+        font-weight: 900;
+        color: #0f172a;
+    }
+
+    .result-actions {
+        margin-top: 1rem;
+    }
+
+    .action-feedback {
+        margin-top: 1rem;
+        padding: 0.85rem 1rem;
+        border-radius: 1rem;
+        font-weight: 700;
+        background: #f8fafc;
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        color: #0f172a;
+    }
+
+    .action-feedback.is-success {
+        background: rgba(34, 197, 94, 0.10);
+        color: #166534;
+        border-color: rgba(34, 197, 94, 0.24);
+    }
+
+    .action-feedback.is-error {
+        background: rgba(239, 68, 68, 0.10);
+        color: #b91c1c;
+        border-color: rgba(239, 68, 68, 0.24);
+    }
+
+    .action-feedback[hidden] {
+        display: none !important;
+    }
+
+    .btn-scan {
+        border: 0;
+        border-radius: 999px;
+        padding: 0.9rem 1.2rem;
+        font-weight: 800;
+        transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+    }
+
+    .btn-scan:hover:not(:disabled) {
+        transform: translateY(-1px);
+    }
+
+    .btn-scan:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+
+    .btn-scan-primary {
+        background: linear-gradient(135deg, #2563eb, #1d4ed8);
+        color: #ffffff;
+        box-shadow: 0 20px 34px -24px rgba(37, 99, 235, 0.9);
+    }
+
+    .btn-scan-secondary {
+        background: #ffffff;
+        color: #0f172a;
+        border: 1px solid rgba(148, 163, 184, 0.28);
+    }
+
+    .btn-scan-success {
+        background: linear-gradient(135deg, #16a34a, #22c55e);
+        color: #ffffff;
+        box-shadow: 0 20px 34px -24px rgba(34, 197, 94, 0.8);
+    }
+
+    .btn-scan-warning {
+        background: linear-gradient(135deg, #f97316, #fb923c);
+        color: #ffffff;
+        box-shadow: 0 20px 34px -24px rgba(249, 115, 22, 0.8);
+    }
+
+    .btn-scan-danger {
+        background: #ffffff;
+        color: #dc2626;
+        border: 1px solid rgba(239, 68, 68, 0.24);
+    }
+
+    @media (max-width: 1100px) {
+        .barcode-layout {
             grid-template-columns: 1fr;
+        }
+    }
+
+    @media (max-width: 767px) {
+        .manual-input-group,
+        .result-top {
+            grid-template-columns: 1fr;
+        }
+
+        .result-image-wrap {
+            width: 100%;
+            height: 220px;
+        }
+
+        .scanner-frame {
+            width: calc(100% - 32px);
+            height: 210px;
+        }
+
+        .scanner-instruction {
+            width: calc(100% - 24px);
+            white-space: normal;
+            text-align: center;
         }
     }
 </style>
@@ -60,115 +585,685 @@
 <a href="{% url 'dashboard_results' %}" class="btn-premium btn-premium-secondary">
     <i class="fas fa-magnifying-glass"></i>Search Results
 </a>
+<button type="button" class="btn-premium btn-premium-primary" id="header-scan-again">
+    <i class="fas fa-rotate-right"></i>Scan Again
+</button>
 {% endblock %}
 
 {% block dashboard_content %}
-<section class="barcode-grid">
-    <article class="barcode-card">
-        <h4 class="fw-bold mb-2">Barcode Lookup</h4>
-        <p class="text-secondary mb-4">
-            Use the real barcode dataset and catalog match flow. Camera scanning can be added on top, but this page already supports manual barcode lookup without fake data.
+<section
+    class="barcode-shell"
+    id="barcode-app"
+    data-lookup-url="{{ barcode_lookup_url }}"
+    data-clear-history-url="{{ barcode_clear_history_url }}"
+    data-basket-url="{{ smart_basket_add_url }}"
+>
+    <article class="barcode-header-card">
+        <div class="small text-uppercase fw-bold text-primary mb-2">In-store showrooming</div>
+        <h2 class="fw-bold mb-2">Barcode Scanner 📷</h2>
+        <p class="text-secondary mb-0">
+            Scan a product instantly, compare online and nearby local prices, then lock the local deal or push the item into Smart Basket without leaving the dashboard.
         </p>
-
-        <form method="get" action="{% url 'dashboard_barcode' %}" class="d-grid gap-3">
-            <div>
-                <label class="form-label-premium">Barcode</label>
-                <input class="form-control" type="text" name="barcode" value="{{ barcode_query }}" placeholder="Enter 8, 12, 13, or 14 digit barcode" required>
-            </div>
-            <button class="btn-premium btn-premium-primary" type="submit">
-                <i class="fas fa-barcode"></i>Lookup Barcode
-            </button>
-        </form>
-
-        <div class="small text-secondary mt-3">
-            Route: <strong>/dashboard/barcode/</strong><br>
-            Flow: barcode input -> backend lookup -> product match -> product/result navigation.
-        </div>
     </article>
 
-    <section class="barcode-stack">
-        {% if scan_result %}
-        <article class="barcode-result-card">
-            <div class="d-flex justify-content-between align-items-start gap-3">
-                <div>
-                    <div class="small text-secondary text-uppercase fw-bold mb-1">Lookup Result</div>
-                    {% if scan_result.found %}
-                    <h4 class="fw-bold mb-1">{{ scan_result.product.name }}</h4>
-                    <div class="text-secondary">
-                        Match type: {{ scan_result.match_type|title }}{% if scan_result.product.category %} | Category: {{ scan_result.product.category }}{% endif %}
+    <section class="barcode-layout">
+        <div class="scanner-column">
+            <article class="scanner-card">
+                <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap mb-3">
+                    <div>
+                        <h4 class="fw-bold mb-1">Live Scanner</h4>
+                        <p class="text-secondary mb-0">Open the camera, align the barcode inside the frame, and the scanner will run the lookup automatically.</p>
                     </div>
-                    {% if scan_result.product.brand %}
-                    <div class="small text-secondary mt-1">Brand: {{ scan_result.product.brand }}</div>
-                    {% endif %}
-                    {% if scan_result.product.source_dataset %}
-                    <div class="small text-secondary mt-1">Dataset: {{ scan_result.product.source_dataset }}</div>
-                    {% endif %}
+                    <div id="scanner-status" class="scanner-status-pill">
+                        <i class="fas fa-camera"></i>
+                        <span>Align barcode within frame</span>
+                    </div>
+                </div>
+
+                <div class="scanner-shell" id="scanner-shell">
+                    <div id="scanner-live-target" class="scanner-live-target"></div>
+                    <video id="scanner-video-fallback" class="scanner-video-fallback" autoplay muted playsinline></video>
+                    <div class="scanner-overlay">
+                        <div class="scanner-frame" id="scanner-frame">
+                            <span class="scanner-corner top-left"></span>
+                            <span class="scanner-corner top-right"></span>
+                            <span class="scanner-corner bottom-left"></span>
+                            <span class="scanner-corner bottom-right"></span>
+                            <span class="scan-line"></span>
+                        </div>
+                        <div class="scanner-instruction">Align barcode within frame</div>
+                    </div>
+                </div>
+
+                <div class="detected-code-card">
+                    <span class="detected-code-label">Detected barcode</span>
+                    <div class="detected-code-value" id="detected-barcode-value">Waiting for scan…</div>
+                </div>
+
+                <div class="scanner-controls mt-3">
+                    <button type="button" class="btn-scan btn-scan-primary" id="scan-again-button">🔄 Scan Again</button>
+                    <button type="button" class="btn-scan btn-scan-secondary" id="toggle-mode-button">Switch to Manual Entry</button>
+                </div>
+
+                <div class="manual-panel" id="manual-panel" hidden>
+                    <label for="manual-barcode-input" class="form-label-premium">Manual barcode entry</label>
+                    <div class="manual-input-group">
+                        <input
+                            type="text"
+                            id="manual-barcode-input"
+                            class="form-control"
+                            inputmode="numeric"
+                            pattern="[0-9]*"
+                            placeholder="Type 8, 12, 13, or 14 digit barcode"
+                        >
+                        <button type="button" class="btn-scan btn-scan-success" id="manual-search-button">Search</button>
+                    </div>
+                </div>
+            </article>
+
+            <article class="history-card">
+                <div class="history-header">
+                    <div>
+                        <h5 class="fw-bold mb-1">Scan History</h5>
+                        <p class="text-secondary mb-0">Last 5 scans from this session.</p>
+                    </div>
+                    <button type="button" class="btn-scan btn-scan-danger" id="clear-history-button">Clear History</button>
+                </div>
+
+                <div class="history-list" id="scan-history-list">
+                    {% if scan_history %}
+                        {% for item in scan_history %}
+                        <div class="history-item" data-barcode="{{ item.barcode }}">
+                            <div class="history-item-main">
+                                <div>
+                                    <div class="history-product">{{ item.product_name }}</div>
+                                    <div class="history-meta">Barcode {{ item.barcode }} · {{ item.best_source }} · ₹{{ item.best_price }}</div>
+                                </div>
+                                <div class="text-end">
+                                    <div class="history-meta">{{ item.timestamp }}</div>
+                                    <button type="button" class="btn-scan btn-scan-secondary mt-2 history-view-button" data-history-barcode="{{ item.barcode }}">View Again</button>
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
                     {% else %}
-                    <h4 class="fw-bold mb-1">No barcode match</h4>
-                    <div class="text-secondary">{{ scan_result.message }}</div>
+                    <div class="history-empty" id="history-empty-state">
+                        No scans yet. Start the camera or type a barcode manually to build session history here.
+                    </div>
                     {% endif %}
                 </div>
-                <div class="text-end">
-                    <div class="small text-secondary">Barcode</div>
-                    <div class="fw-bold">{{ scan_result.barcode }}</div>
-                </div>
-            </div>
+            </article>
+        </div>
 
-            {% if scan_result.found %}
-            <div class="d-flex flex-wrap gap-2 mt-4">
-                {% if scan_result.product.id %}
-                <a href="{% url 'dashboard_product_detail' scan_result.product.id %}" class="btn-premium btn-premium-primary">
-                    <i class="fas fa-box-open"></i>Open Product
-                </a>
-                {% endif %}
-                <a href="{% url 'dashboard_results' %}?q={{ scan_result.product.name|urlencode }}" class="btn-premium btn-premium-secondary">
-                    <i class="fas fa-magnifying-glass"></i>Search Similar
-                </a>
-            </div>
-            {% endif %}
-        </article>
+        <div class="result-column">
+            <article class="result-card">
+                <div class="result-empty-state" id="result-empty-state">
+                    <div>
+                        <div class="small text-uppercase fw-bold text-primary mb-2">Ready to compare</div>
+                        <h3 class="fw-bold mb-2">Scan a product to see live comparison</h3>
+                        <p class="mb-0">
+                            The result card will show the product image, barcode, price table, best deal banner, showrooming alert, and quick actions for Deal-Lock, Smart Basket, and full comparison.
+                        </p>
+                    </div>
+                </div>
 
-        {% if scan_result.price_comparison %}
-        <article class="barcode-price-card">
-            <h5 class="fw-bold mb-3">Price Comparison</h5>
-            {% for candidate in scan_result.price_comparison %}
-            <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
-                <div>
-                    <div class="fw-semibold">{{ candidate.merchant }}</div>
-                    <div class="small text-secondary">{{ candidate.source|title }} | Delivery {{ candidate.delivery_time }}h</div>
+                <div class="result-loading" id="result-loading" hidden>
+                    <div class="loading-skeleton">
+                        <div class="skeleton-block hero"></div>
+                        <div class="skeleton-block row"></div>
+                        <div class="skeleton-block row"></div>
+                        <div class="skeleton-block row"></div>
+                    </div>
                 </div>
-                <div class="text-end">
-                    <div class="fw-bold text-primary">Rs.{{ candidate.price }}</div>
-                    <div class="small text-secondary">Rating {{ candidate.rating|floatformat:1 }}</div>
-                </div>
-            </div>
-            {% endfor %}
-        </article>
-        {% endif %}
 
-        {% if similar_matches %}
-        <article class="barcode-price-card">
-            <h5 class="fw-bold mb-3">Similar Catalog Matches</h5>
-            <div class="barcode-match-grid">
-                {% for product in similar_matches %}
-                <div class="barcode-similar-card">
-                    <div class="fw-semibold mb-2">{{ product.name }}</div>
-                    {% if product.detail_url %}
-                    <a href="{{ product.detail_url }}" class="btn-premium btn-premium-secondary btn-sm">View Product</a>
-                    {% else %}
-                    <a href="{% url 'dashboard_results' %}?q={{ product.name|urlencode }}" class="btn-premium btn-premium-secondary btn-sm">Search</a>
-                    {% endif %}
+                <div class="result-content" id="result-content" hidden>
+                    <div class="result-top">
+                        <div class="result-image-wrap">
+                            <img id="result-image" src="" alt="Scanned product">
+                        </div>
+                        <div>
+                            <div class="result-meta-row">
+                                <span class="category-pill" id="result-category-badge">Category</span>
+                                <span class="barcode-pill" id="result-barcode-pill">Barcode</span>
+                                <span class="recommendation-pill" id="result-recommendation-pill">Recommendation</span>
+                            </div>
+                            <h3 class="fw-bold mb-2" id="result-product-name">Product name</h3>
+                            <div class="text-secondary" id="result-brand-line">Brand</div>
+                        </div>
+                    </div>
+
+                    <div class="showrooming-banner is-warning" id="showrooming-banner">Showrooming alert</div>
+                    <div class="best-deal-banner" id="best-deal-banner">Best deal</div>
+
+                    <div class="price-table-wrap">
+                        <table class="price-table">
+                            <thead>
+                                <tr>
+                                    <th>Source</th>
+                                    <th>Price</th>
+                                    <th>Delivery</th>
+                                </tr>
+                            </thead>
+                            <tbody id="price-table-body"></tbody>
+                        </table>
+                    </div>
+
+                    <div class="action-feedback" id="result-action-feedback" hidden></div>
+
+                    <div class="result-actions">
+                        <button type="button" class="btn-scan btn-scan-success" id="lock-deal-action">Lock This Deal</button>
+                        <button type="button" class="btn-scan btn-scan-primary" id="add-basket-action">Add to Basket</button>
+                        <a href="#" class="btn-scan btn-scan-secondary text-decoration-none" id="full-comparison-action">Full Comparison</a>
+                        <button type="button" class="btn-scan btn-scan-warning" id="scan-another-action">Scan Another</button>
+                    </div>
                 </div>
-                {% endfor %}
-            </div>
-        </article>
-        {% endif %}
-        {% else %}
-        <article class="barcode-result-card">
-            <h5 class="fw-bold mb-2">No lookup run yet</h5>
-            <p class="text-secondary mb-0">Enter a barcode to run the real lookup flow against the catalog and external barcode datasets.</p>
-        </article>
-        {% endif %}
+            </article>
+        </div>
     </section>
 </section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/quagga/0.12.1/quagga.min.js"></script>
+<script>
+(function () {
+    "use strict";
+
+    const app = document.getElementById("barcode-app");
+    if (!app) {
+        return;
+    }
+
+    const lookupUrl = app.dataset.lookupUrl;
+    const clearHistoryUrl = app.dataset.clearHistoryUrl;
+    const basketUrl = app.dataset.basketUrl;
+
+    const scannerShell = document.getElementById("scanner-shell");
+    const scannerStatus = document.getElementById("scanner-status");
+    const scannerStatusText = scannerStatus ? scannerStatus.querySelector("span") : null;
+    const scannerLiveTarget = document.getElementById("scanner-live-target");
+    const detectedBarcodeValue = document.getElementById("detected-barcode-value");
+    const scanAgainButton = document.getElementById("scan-again-button");
+    const headerScanAgainButton = document.getElementById("header-scan-again");
+    const toggleModeButton = document.getElementById("toggle-mode-button");
+    const manualPanel = document.getElementById("manual-panel");
+    const manualInput = document.getElementById("manual-barcode-input");
+    const manualSearchButton = document.getElementById("manual-search-button");
+    const historyList = document.getElementById("scan-history-list");
+    const clearHistoryButton = document.getElementById("clear-history-button");
+
+    const resultEmptyState = document.getElementById("result-empty-state");
+    const resultLoading = document.getElementById("result-loading");
+    const resultContent = document.getElementById("result-content");
+    const resultImage = document.getElementById("result-image");
+    const resultCategoryBadge = document.getElementById("result-category-badge");
+    const resultBarcodePill = document.getElementById("result-barcode-pill");
+    const resultRecommendationPill = document.getElementById("result-recommendation-pill");
+    const resultProductName = document.getElementById("result-product-name");
+    const resultBrandLine = document.getElementById("result-brand-line");
+    const priceTableBody = document.getElementById("price-table-body");
+    const bestDealBanner = document.getElementById("best-deal-banner");
+    const showroomingBanner = document.getElementById("showrooming-banner");
+    const actionFeedback = document.getElementById("result-action-feedback");
+    const lockDealAction = document.getElementById("lock-deal-action");
+    const addBasketAction = document.getElementById("add-basket-action");
+    const fullComparisonAction = document.getElementById("full-comparison-action");
+    const scanAnotherAction = document.getElementById("scan-another-action");
+
+    let currentMode = "camera";
+    let scannerRunning = false;
+    let detectHandler = null;
+    let lastDetectedCode = "";
+    let currentResult = null;
+
+    function getCsrfToken() {
+        const match = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/);
+        return match ? decodeURIComponent(match[1]) : "";
+    }
+
+    function escapeHtml(value) {
+        return String(value || "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    function formatPrice(value) {
+        return new Intl.NumberFormat("en-IN", {
+            style: "currency",
+            currency: "INR",
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+        }).format(Number(value || 0));
+    }
+
+    function setScannerStatus(message, isError) {
+        if (!scannerStatusText || !scannerStatus) {
+            return;
+        }
+        scannerStatusText.textContent = message;
+        scannerStatus.classList.toggle("is-error", Boolean(isError));
+    }
+
+    function setDetectedBarcode(code) {
+        detectedBarcodeValue.textContent = code || "Waiting for scan...";
+    }
+
+    function showActionFeedback(message, variant) {
+        if (!actionFeedback) {
+            return;
+        }
+        actionFeedback.textContent = message;
+        actionFeedback.className = "action-feedback";
+        if (variant) {
+            actionFeedback.classList.add("is-" + variant);
+        }
+        actionFeedback.hidden = false;
+    }
+
+    function hideActionFeedback() {
+        if (!actionFeedback) {
+            return;
+        }
+        actionFeedback.hidden = true;
+        actionFeedback.className = "action-feedback";
+    }
+
+    function categoryBadgeClass(category) {
+        const normalized = String(category || "").toLowerCase();
+        if (normalized.includes("grocery") || normalized.includes("food")) {
+            return "is-groceries";
+        }
+        if (normalized.includes("stationery") || normalized.includes("office")) {
+            return "is-stationery";
+        }
+        if (normalized.includes("apparel") || normalized.includes("fashion") || normalized.includes("beauty")) {
+            return "is-apparel";
+        }
+        return "is-electronics";
+    }
+
+    function showLoadingState() {
+        hideActionFeedback();
+        resultEmptyState.hidden = true;
+        resultContent.hidden = true;
+        resultLoading.hidden = false;
+    }
+
+    function showEmptyState() {
+        currentResult = null;
+        hideActionFeedback();
+        resultLoading.hidden = true;
+        resultContent.hidden = true;
+        resultEmptyState.hidden = false;
+        setDetectedBarcode("");
+    }
+
+    function renderLookupError(message) {
+        resultLoading.hidden = true;
+        resultEmptyState.hidden = false;
+        resultContent.hidden = true;
+        const target = resultEmptyState.querySelector("div");
+        if (target) {
+            target.innerHTML = "<div class=\"small text-uppercase fw-bold text-danger mb-2\">Lookup issue</div>"
+                + "<h3 class=\"fw-bold mb-2\">Barcode lookup failed</h3>"
+                + "<p class=\"mb-0\">" + escapeHtml(message) + "</p>";
+        }
+        showActionFeedback(message, "error");
+    }
+
+    function stopScanner() {
+        if (window.Quagga) {
+            if (detectHandler && typeof window.Quagga.offDetected === "function") {
+                try {
+                    window.Quagga.offDetected(detectHandler);
+                } catch (error) {
+                    // Ignore cleanup issues.
+                }
+            }
+            try {
+                window.Quagga.stop();
+            } catch (error) {
+                // Ignore stop errors.
+            }
+        }
+        scannerRunning = false;
+    }
+
+    function initScanner() {
+        if (currentMode !== "camera") {
+            return;
+        }
+        if (typeof window.Quagga === "undefined") {
+            setScannerStatus("Camera scanner unavailable. Switch to manual entry.", true);
+            return;
+        }
+
+        stopScanner();
+        setScannerStatus("Opening camera...");
+        scannerShell.classList.remove("is-success");
+
+        detectHandler = function (result) {
+            const code = result && result.codeResult ? result.codeResult.code : "";
+            if (!code || code === lastDetectedCode) {
+                return;
+            }
+            lastDetectedCode = code;
+            setDetectedBarcode(code);
+            scannerShell.classList.add("is-success");
+            stopScanner();
+            setScannerStatus("Barcode detected. Loading comparison...");
+            lookupBarcode(code);
+        };
+
+        window.Quagga.init(
+            {
+                inputStream: {
+                    type: "LiveStream",
+                    target: scannerLiveTarget,
+                    constraints: { facingMode: "environment" },
+                },
+                locator: { patchSize: "medium", halfSample: true },
+                decoder: {
+                    readers: [
+                        "ean_reader",
+                        "ean_8_reader",
+                        "upc_reader",
+                        "upc_e_reader",
+                        "code_128_reader",
+                        "code_39_reader"
+                    ],
+                },
+                numOfWorkers: navigator.hardwareConcurrency || 2,
+            },
+            function (error) {
+                if (error) {
+                    setScannerStatus("Camera unavailable. Switch to manual entry.", true);
+                    return;
+                }
+                if (typeof window.Quagga.onDetected === "function") {
+                    window.Quagga.onDetected(detectHandler);
+                }
+                window.Quagga.start();
+                scannerRunning = true;
+                setScannerStatus("Align barcode within frame");
+            }
+        );
+    }
+
+    function syncMode() {
+        const cameraMode = currentMode === "camera";
+        scannerShell.classList.toggle("is-manual", !cameraMode);
+        manualPanel.hidden = cameraMode;
+        toggleModeButton.textContent = cameraMode ? "Switch to Manual Entry" : "Switch to Camera";
+        if (cameraMode) {
+            initScanner();
+        } else {
+            stopScanner();
+            setScannerStatus("Manual mode is active. Type a barcode and search.");
+        }
+    }
+
+    function resetScanner() {
+        lastDetectedCode = "";
+        scannerShell.classList.remove("is-success");
+        showEmptyState();
+        if (currentMode === "camera") {
+            initScanner();
+        } else {
+            setScannerStatus("Manual mode is active. Type a barcode and search.");
+        }
+    }
+
+    function historyItemMarkup(item) {
+        return "<div class=\"history-item\" data-barcode=\"" + escapeHtml(item.barcode) + "\">"
+            + "<div class=\"history-item-main\">"
+            + "<div><div class=\"history-product\">" + escapeHtml(item.product_name) + "</div>"
+            + "<div class=\"history-meta\">Barcode " + escapeHtml(item.barcode) + " - "
+            + escapeHtml(item.best_source) + " - Rs." + escapeHtml(item.best_price) + "</div></div>"
+            + "<div class=\"text-end\"><div class=\"history-meta\">" + escapeHtml(item.timestamp) + "</div>"
+            + "<button type=\"button\" class=\"btn-scan btn-scan-secondary mt-2 history-view-button\" data-history-barcode=\""
+            + escapeHtml(item.barcode) + "\">View Again</button></div></div></div>";
+    }
+
+    function prependHistoryItem(item) {
+        if (!item || !historyList) {
+            return;
+        }
+        const emptyState = historyList.querySelector("#history-empty-state");
+        if (emptyState) {
+            emptyState.remove();
+        }
+        const selector = "[data-barcode=\"" + item.barcode.replace(/"/g, "\\\"") + "\"]";
+        const existing = historyList.querySelector(selector);
+        if (existing) {
+            existing.remove();
+        }
+        historyList.insertAdjacentHTML("afterbegin", historyItemMarkup(item));
+        const allItems = Array.from(historyList.querySelectorAll(".history-item"));
+        allItems.slice(5).forEach(function (node) { node.remove(); });
+    }
+
+    function renderResults(data) {
+        currentResult = data;
+        resultLoading.hidden = true;
+        resultEmptyState.hidden = true;
+        resultContent.hidden = false;
+        hideActionFeedback();
+
+        resultImage.src = data.product.image_url || "";
+        resultImage.alt = data.product.name || "Scanned product";
+        resultCategoryBadge.textContent = data.product.category;
+        resultCategoryBadge.className = "category-pill " + categoryBadgeClass(data.product.category);
+        resultBarcodePill.textContent = data.barcode;
+        resultRecommendationPill.textContent = data.best_deal.recommendation;
+        resultProductName.textContent = data.product.name;
+        resultBrandLine.textContent = data.product.brand ? "Brand: " + data.product.brand : "Brand unavailable";
+
+        const localRow = data.prices.find(function (row) { return row.type === "local"; });
+        const savingsVsLocal = Number(data.best_deal.savings_vs_local || 0);
+        const bestPriceText = formatPrice(data.best_deal.price);
+        if (data.best_deal.source === "Local Store") {
+            bestDealBanner.textContent = "Best Deal: " + (localRow ? localRow.source_name : "Local Store")
+                + " at " + bestPriceText + " - Buy nearby and take it home faster.";
+        } else {
+            bestDealBanner.textContent = "Best Deal: " + data.best_deal.source + " at " + bestPriceText
+                + " - Save " + formatPrice(savingsVsLocal) + " vs local.";
+        }
+
+        showroomingBanner.textContent = data.showrooming_alert.message;
+        showroomingBanner.className = "showrooming-banner is-" + data.showrooming_alert.type;
+
+        priceTableBody.innerHTML = data.prices.map(function (row) {
+            const highlighted = row.source === data.best_deal.source ? "is-best" : "";
+            const meta = row.type === "local" && row.distance_km !== null
+                ? escapeHtml(row.source_name) + " - " + escapeHtml(String(row.distance_km)) + " km away"
+                : escapeHtml(row.source_name);
+            return "<tr class=\"" + highlighted + "\">"
+                + "<td><div class=\"price-source-main\">" + escapeHtml(row.logo) + " " + escapeHtml(row.source) + "</div>"
+                + "<div class=\"price-source-meta\">" + meta + "</div></td>"
+                + "<td class=\"price-value\">" + formatPrice(row.price) + "</td>"
+                + "<td>" + escapeHtml(row.delivery) + "</td></tr>";
+        }).join("");
+
+        fullComparisonAction.href = data.product.comparison_url || "#";
+        fullComparisonAction.classList.toggle("disabled", !data.product.comparison_url);
+        lockDealAction.disabled = !data.product.deal_lock_available;
+        lockDealAction.textContent = data.product.deal_lock_available ? "Lock This Deal" : "Lock Unavailable";
+    }
+
+    async function lookupBarcode(barcode) {
+        showLoadingState();
+        try {
+            const response = await fetch(lookupUrl, {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": getCsrfToken(),
+                    "X-Requested-With": "XMLHttpRequest"
+                },
+                body: JSON.stringify({ barcode: barcode })
+            });
+            const data = await response.json();
+            if (!response.ok || !data.success) {
+                throw new Error(data.message || "Could not lookup that barcode.");
+            }
+            renderResults(data);
+            prependHistoryItem(data.history_item);
+            setScannerStatus("Comparison ready. Scan again whenever you are ready.");
+        } catch (error) {
+            renderLookupError(error.message || "Could not lookup that barcode.");
+            setScannerStatus("Lookup failed. Try manual entry or scan again.", true);
+        }
+    }
+
+    async function runManualSearch() {
+        const code = manualInput.value.trim();
+        if (!code) {
+            showActionFeedback("Enter a barcode before searching.", "error");
+            return;
+        }
+        if (!/^\d+$/.test(code)) {
+            showActionFeedback("Barcode must contain only digits.", "error");
+            return;
+        }
+        setDetectedBarcode(code);
+        await lookupBarcode(code);
+    }
+
+    async function clearHistory() {
+        try {
+            const response = await fetch(clearHistoryUrl, {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": getCsrfToken(),
+                    "X-Requested-With": "XMLHttpRequest"
+                },
+                body: JSON.stringify({})
+            });
+            const data = await response.json();
+            if (!response.ok || !data.success) {
+                throw new Error(data.message || "Could not clear scan history.");
+            }
+            historyList.innerHTML = "<div class=\"history-empty\" id=\"history-empty-state\">"
+                + "No scans yet. Start the camera or type a barcode manually to build session history here."
+                + "</div>";
+            showActionFeedback("Scan history cleared.", "success");
+        } catch (error) {
+            showActionFeedback(error.message || "Could not clear scan history.", "error");
+        }
+    }
+
+    async function addCurrentResultToBasket() {
+        if (!currentResult) {
+            return;
+        }
+        addBasketAction.disabled = true;
+        addBasketAction.textContent = "Adding...";
+        try {
+            const response = await fetch(basketUrl, {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": getCsrfToken(),
+                    "X-Requested-With": "XMLHttpRequest"
+                },
+                body: JSON.stringify({
+                    product_name: currentResult.product.name,
+                    category: currentResult.product.basket_category,
+                    quantity: 1,
+                    target_price: Number(currentResult.best_deal.price).toFixed(2)
+                })
+            });
+            const data = await response.json();
+            if (!response.ok || !data.success) {
+                throw new Error(data.message || "Could not add this product to Smart Basket.");
+            }
+            showActionFeedback("Added to Smart Basket successfully.", "success");
+        } catch (error) {
+            showActionFeedback(error.message || "Could not add this product to Smart Basket.", "error");
+        } finally {
+            addBasketAction.disabled = false;
+            addBasketAction.textContent = "Add to Basket";
+        }
+    }
+
+    async function lockCurrentDeal() {
+        if (!currentResult || !currentResult.product.deal_lock_available || !currentResult.product.deal_lock_api_url) {
+            showActionFeedback("No active local offer is attached to this product yet.", "error");
+            return;
+        }
+        lockDealAction.disabled = true;
+        lockDealAction.textContent = "Locking...";
+        try {
+            const response = await fetch(currentResult.product.deal_lock_api_url, {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": getCsrfToken(),
+                    "X-Requested-With": "XMLHttpRequest"
+                },
+                body: JSON.stringify({})
+            });
+            const data = await response.json();
+            if (!response.ok || !data.success) {
+                throw new Error(data.message || "Could not lock this local deal.");
+            }
+            lockDealAction.textContent = "Deal Locked";
+            showActionFeedback("Deal locked at " + formatPrice(data.locked_price) + " for 30 minutes.", "success");
+        } catch (error) {
+            lockDealAction.disabled = false;
+            lockDealAction.textContent = "Lock This Deal";
+            showActionFeedback(error.message || "Could not lock this local deal.", "error");
+        }
+    }
+
+    toggleModeButton.addEventListener("click", function () {
+        currentMode = currentMode === "camera" ? "manual" : "camera";
+        syncMode();
+    });
+    scanAgainButton.addEventListener("click", resetScanner);
+    headerScanAgainButton.addEventListener("click", resetScanner);
+    scanAnotherAction.addEventListener("click", resetScanner);
+    manualSearchButton.addEventListener("click", runManualSearch);
+    clearHistoryButton.addEventListener("click", clearHistory);
+    addBasketAction.addEventListener("click", addCurrentResultToBasket);
+    lockDealAction.addEventListener("click", lockCurrentDeal);
+
+    manualInput.addEventListener("keydown", function (event) {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            runManualSearch();
+        }
+    });
+
+    historyList.addEventListener("click", function (event) {
+        const button = event.target.closest("[data-history-barcode]");
+        if (!button) {
+            return;
+        }
+        const barcode = button.getAttribute("data-history-barcode");
+        if (barcode) {
+            setDetectedBarcode(barcode);
+            lookupBarcode(barcode);
+        }
+    });
+
+    window.addEventListener("beforeunload", stopScanner);
+    document.addEventListener("visibilitychange", function () {
+        if (document.hidden) {
+            stopScanner();
+        } else if (currentMode === "camera" && !scannerRunning) {
+            initScanner();
+        }
+    });
+
+    syncMode();
+})();
+</script>
 {% endblock %}

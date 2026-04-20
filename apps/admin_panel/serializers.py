@@ -99,8 +99,9 @@ class AdminProductSerializer(serializers.ModelSerializer):
         model = Product
         ref_name = 'AdminProduct'
         fields = ['id', 'name', 'barcode', 'category', 'brand', 'category_name', 'brand_name',
-                 'description', 'image_url', 'amazon_url', 'flipkart_url',
-                 'amazon_price', 'flipkart_price', 'amazon_rating', 'flipkart_rating',
+                 'description', 'image_url', 'amazon_url', 'flipkart_url', 'myntra_url',
+                 'amazon_price', 'flipkart_price', 'myntra_price',
+                 'amazon_rating', 'flipkart_rating', 'myntra_rating',
                  'offers_count', 'lowest_price', 'highest_price', 'created_at', 'updated_at']
 
     @extend_schema_field(serializers.IntegerField())

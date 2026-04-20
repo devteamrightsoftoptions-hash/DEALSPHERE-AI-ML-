@@ -65,7 +65,7 @@
                 <tr>
                     <td>
                         <div class="fw-bold">{{ merchant.shop_name }}</div>
-                        <div class="small text-secondary">{{ merchant.user.get_full_name|default:merchant.user.username }} · {{ merchant.user.email }}</div>
+                        <div class="small text-secondary">{{ merchant.user.get_full_name|default:merchant.user.username }} &middot; {{ merchant.user.email }}</div>
                     </td>
                     <td>{{ merchant.business_category|default:"Not set" }}</td>
                     <td>

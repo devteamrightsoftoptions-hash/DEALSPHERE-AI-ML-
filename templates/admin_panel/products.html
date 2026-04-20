@@ -72,8 +72,20 @@
             <input class="form-control" type="text" name="flipkart_price" value="{{ editing_product_form_values.flipkart_price }}">
         </div>
         <div class="col-md-3">
+            <label class="form-label">Myntra Price</label>
+            <input class="form-control" type="text" name="myntra_price" value="{{ editing_product_form_values.myntra_price }}">
+        </div>
+        <div class="col-md-3">
             <label class="form-label">Amazon Rating</label>
             <input class="form-control" type="text" name="amazon_rating" value="{{ editing_product_form_values.amazon_rating }}">
+        </div>
+        <div class="col-md-3">
+            <label class="form-label">Flipkart Rating</label>
+            <input class="form-control" type="text" name="flipkart_rating" value="{{ editing_product_form_values.flipkart_rating }}">
+        </div>
+        <div class="col-md-3">
+            <label class="form-label">Myntra Rating</label>
+            <input class="form-control" type="text" name="myntra_rating" value="{{ editing_product_form_values.myntra_rating }}">
         </div>
         <div class="col-md-6">
             <label class="form-label">Amazon URL</label>
@@ -82,6 +94,10 @@
         <div class="col-md-6">
             <label class="form-label">Flipkart URL</label>
             <input class="form-control" type="text" name="flipkart_url" value="{{ editing_product_form_values.flipkart_url }}">
+        </div>
+        <div class="col-md-6">
+            <label class="form-label">Myntra URL</label>
+            <input class="form-control" type="text" name="myntra_url" value="{{ editing_product_form_values.myntra_url }}">
         </div>
         <div class="col-md-6">
             <label class="form-label">Image URL</label>
@@ -140,6 +156,7 @@
                     <td>
                         <div class="small">Amazon: {{ product.amazon_price|default:"-" }}</div>
                         <div class="small">Flipkart: {{ product.flipkart_price|default:"-" }}</div>
+                        <div class="small">Myntra: {{ product.myntra_price|default:"-" }}</div>
                     </td>
                     <td>{{ product.offer_count|default:0 }}</td>
                     <td>{{ product.barcode|default:"-" }}</td>

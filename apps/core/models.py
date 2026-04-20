@@ -6,7 +6,9 @@ Optimized for real queries and performance
 from django.db import models
 from django.contrib.auth.models import AbstractUser
 from django.core.validators import MinValueValidator, MaxValueValidator
+from django.utils import timezone
 from decimal import Decimal
+from datetime import timedelta
 import uuid
 
 # Import custom managers
@@ -15,6 +17,13 @@ from .managers import (
     PriceMatchRequestManager, NotificationManager,
     OrderManager, UserActivityManager, PriceHistoryManager
 )
+
+SMART_BASKET_CATEGORY_CHOICES = [
+    ("Electronics", "Electronics"),
+    ("Groceries", "Groceries"),
+    ("Stationery", "Stationery"),
+    ("Apparel", "Apparel"),
+]
 
 class User(AbstractUser):
     """Custom user model for DealSphere"""
@@ -195,6 +204,95 @@ class CartItem(models.Model):
             models.Index(fields=['added_at']),
         ]
         unique_together = ['cart', 'product']
+
+
+class BasketItem(models.Model):
+    """Structured Smart Basket row saved for the optimizer workspace."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='basket_items')
+    product_name = models.CharField(max_length=300)
+    category = models.CharField(max_length=20, choices=SMART_BASKET_CATEGORY_CHOICES)
+    quantity = models.PositiveIntegerField(default=1, validators=[MinValueValidator(1)])
+    target_price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'basket_items_optimizer'
+        indexes = [
+            models.Index(fields=['user', 'added_at']),
+            models.Index(fields=['category']),
+            models.Index(fields=['product_name']),
+        ]
+        ordering = ['added_at', 'id']
+
+    def __str__(self):
+        return f"{self.user.username} basket item: {self.product_name}"
+
+
+class BasketOptimizationResult(models.Model):
+    """Stores the latest optimizer recommendation for a basket row."""
+
+    SOURCE_CHOICES = [
+        ('Online', 'Online'),
+        ('Local', 'Local'),
+    ]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='basket_optimization_results')
+    basket_item = models.ForeignKey(BasketItem, on_delete=models.CASCADE, related_name='optimization_results')
+    recommended_source = models.CharField(max_length=10, choices=SOURCE_CHOICES)
+    best_price = models.DecimalField(max_digits=10, decimal_places=2)
+    source_name = models.CharField(max_length=120)
+    distance_km = models.FloatField(null=True, blank=True)
+    delivery_time = models.CharField(max_length=120)
+    score = models.FloatField()
+    savings = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+    optimized_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'basket_optimization_results'
+        indexes = [
+            models.Index(fields=['user', 'optimized_at']),
+            models.Index(fields=['recommended_source']),
+        ]
+        ordering = ['-optimized_at', 'id']
+
+    def __str__(self):
+        return f"{self.basket_item.product_name} -> {self.recommended_source} ({self.source_name})"
+
+
+class ScannedProduct(models.Model):
+    """Stores barcode scans together with the comparison outcome shown to the user."""
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="scanned_products",
+    )
+    barcode = models.CharField(max_length=50)
+    product_name = models.CharField(max_length=300)
+    brand = models.CharField(max_length=120, null=True, blank=True)
+    category = models.CharField(max_length=120)
+    image_url = models.URLField(max_length=500, null=True, blank=True)
+    online_price = models.DecimalField(max_digits=10, decimal_places=2)
+    local_price = models.DecimalField(max_digits=10, decimal_places=2)
+    best_source = models.CharField(max_length=80)
+    savings = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"))
+    scanned_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "scanned_products"
+        indexes = [
+            models.Index(fields=["barcode"]),
+            models.Index(fields=["category"]),
+            models.Index(fields=["best_source"]),
+            models.Index(fields=["scanned_at"]),
+        ]
+        ordering = ["-scanned_at"]
+
+    def __str__(self):
+        return f"{self.barcode} - {self.product_name}"
 
 class PriceMatchRequest(models.Model):
     """Price match request model"""
@@ -400,28 +498,99 @@ class PriceHistory(models.Model):
 
 
 class DealLock(models.Model):
-    """Lock an offer at current price for a limited time"""
+    """Lock a product's current local price for a limited time."""
     LOCK_STATUS = [
         ('active', 'Active'),
         ('expired', 'Expired'),
         ('used', 'Used'),
         ('cancelled', 'Cancelled'),
     ]
+
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='deal_locks')
-    offer = models.ForeignKey(Offer, on_delete=models.CASCADE, related_name='locks')
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name='deal_locks')
+    offer = models.ForeignKey(Offer, on_delete=models.CASCADE, related_name='locks', null=True, blank=True)
     locked_price = models.DecimalField(max_digits=10, decimal_places=2)
+    locked_at = models.DateTimeField(auto_now_add=True)
+    expiry_time = models.DateTimeField()
+    is_active = models.BooleanField(default=True)
+
+    # Legacy fields kept in sync with the new API-friendly fields so older pages continue to work.
     lock_duration_hours = models.PositiveIntegerField(default=24)
-    locked_until = models.DateTimeField()
+    locked_until = models.DateTimeField(null=True, blank=True)
     status = models.CharField(max_length=20, choices=LOCK_STATUS, default='active')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    def is_valid(self):
+        """Return True while the lock is active and its expiry is still in the future."""
+        return self.is_active and timezone.now() < self.expiry_time
+
+    def time_remaining_seconds(self):
+        """Return the number of whole seconds left on this lock."""
+        if not self.is_valid():
+            return 0
+        return max(int((self.expiry_time - timezone.now()).total_seconds()), 0)
+
+    def expire_if_needed(self, *, save=True):
+        """Mark the lock inactive when its expiry has passed."""
+        if self.is_active and timezone.now() >= self.expiry_time:
+            self.is_active = False
+            if self.status == "active":
+                self.status = "expired"
+            if save:
+                self.save(update_fields=["is_active", "status", "updated_at"])
+            return True
+        return False
+
+    def save(self, *args, **kwargs):
+        if self.offer_id and not self.product_id:
+            self.product_id = self.offer.product_id
+
+        if not self.expiry_time:
+            if self.locked_until:
+                self.expiry_time = self.locked_until
+            elif self.locked_at:
+                self.expiry_time = self.locked_at + timedelta(minutes=30)
+            else:
+                self.expiry_time = timezone.now() + timedelta(minutes=30)
+
+        if self.is_active and timezone.now() >= self.expiry_time:
+            self.is_active = False
+            if self.status == "active":
+                self.status = "expired"
+
+        if self.locked_until != self.expiry_time:
+            self.locked_until = self.expiry_time
+
+        if not self.lock_duration_hours and self.locked_at and self.expiry_time:
+            self.lock_duration_hours = 1
+
+        if self.is_active:
+            self.status = "active"
+        elif self.status == "active":
+            self.status = "expired"
+
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        product_name = self.product.name if self.product_id else "Unknown product"
+        return f"{self.user.username} locked {product_name} at Rs.{self.locked_price}"
+
     class Meta:
         db_table = 'deal_locks'
         indexes = [
+            models.Index(fields=['user', 'product']),
             models.Index(fields=['user', 'status']),
             models.Index(fields=['offer', 'status']),
+            models.Index(fields=['expiry_time']),
             models.Index(fields=['locked_until']),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'product'],
+                condition=models.Q(is_active=True),
+                name='unique_active_deal_lock_per_user_product',
+            )
         ]
         ordering = ['-created_at']
 

@@ -43,6 +43,72 @@
 {% endif %}
 
 <div class="admin-section-card">
+    <h5 class="fw-bold mb-3">External API Connections</h5>
+    <div class="table-responsive">
+        <table class="table admin-table align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Integration</th>
+                    <th>Status</th>
+                    <th>Host</th>
+                    <th>Endpoint</th>
+                    <th>Defaults</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for entry in external_api_connections %}
+                <tr>
+                    <td>
+                        <div class="fw-bold">{{ entry.name }}</div>
+                        <div class="small text-secondary">{{ entry.purpose }}</div>
+                    </td>
+                    <td>
+                        {% if entry.enabled %}
+                        <span class="badge bg-success-subtle text-success">Enabled</span>
+                        {% else %}
+                        <span class="badge bg-warning-subtle text-warning">Disabled</span>
+                        {% endif %}
+                        <div class="small text-secondary mt-1">{{ entry.key_status_label }}</div>
+                    </td>
+                    <td>{{ entry.host }}</td>
+                    <td class="small text-secondary">{{ entry.endpoint }}</td>
+                    <td>{{ entry.defaults }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="5" class="text-secondary">No API integrations configured.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="admin-section-card">
+    <h5 class="fw-bold mb-3">Admin API Routes</h5>
+    <div class="table-responsive">
+        <table class="table admin-table align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Route</th>
+                    <th>Purpose</th>
+                    <th>URL</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for entry in admin_api_routes %}
+                <tr>
+                    <td class="fw-bold">{{ entry.name }}</td>
+                    <td>{{ entry.purpose }}</td>
+                    <td><a href="{{ entry.url }}" class="small">{{ entry.url }}</a></td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="3" class="text-secondary">No admin API routes available.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="admin-section-card">
     <h5 class="fw-bold mb-3">Dataset Folder</h5>
     <div class="table-responsive">
         <table class="table admin-table align-middle mb-0">

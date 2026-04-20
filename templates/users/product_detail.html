@@ -8,138 +8,88 @@
 <style>
     .comparison-shell {
         display: grid;
-        grid-template-columns: minmax(250px, 0.82fr) minmax(0, 1.16fr) minmax(250px, 0.82fr);
-        gap: 1.5rem;
+        grid-template-columns: 1.2fr 0.8fr;
+        gap: 3rem;
         align-items: start;
     }
-
-    .comparison-shell > * {
+    .main-detail-column {
+        display: flex;
+        flex-direction: column;
+        gap: 2.5rem;
         min-width: 0;
     }
 
-    .comparison-card,
-    .source-card,
-    .scanner-card {
-        background: #ffffff;
-        border-radius: 1.5rem;
-        border: 1px solid rgba(15, 23, 42, 0.06);
-        box-shadow: var(--shadow-sm);
-        min-width: 0;
-    }
-
-    .comparison-card,
-    .scanner-card {
-        padding: 1.5rem;
+    .sidebar-column {
+        display: flex;
+        flex-direction: column;
+        gap: 2.5rem;
         position: sticky;
         top: 100px;
-        height: fit-content;
     }
 
-    .detail-image {
-        height: 360px;
-        border-radius: 1.25rem;
-        background:
-            radial-gradient(circle at top, rgba(99, 102, 241, 0.16), transparent 58%),
-            linear-gradient(180deg, #f8faff 0%, #eef2ff 100%);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        margin-bottom: 1rem;
+    /* Premium Containers */
+    .premium-panel {
+        background: #ffffff;
+        border-radius: 2.5rem;
+        border: 1px solid rgba(226, 232, 240, 1);
+        box-shadow: 0 12px 48px -12px rgba(15, 23, 42, 0.1);
+        padding: 3rem;
+        transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
         overflow: hidden;
     }
 
-    .detail-image img {
-        max-width: 100%;
-        max-height: 100%;
-        object-fit: contain;
-        padding: 1rem;
+    .premium-panel:hover {
+        transform: translateY(-6px);
+        box-shadow: 0 32px 64px -16px rgba(37, 99, 235, 0.2);
+        border-color: rgba(37, 99, 235, 0.15);
     }
 
-    .detail-image-empty {
+    /* Product Visuals */
+    .visual-chamber {
+        height: 520px;
+        background: radial-gradient(circle at center, #f8fafc 0%, #f1f5f9 100%);
+        border-radius: 2.5rem;
         display: flex;
-        flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 0.5rem;
-        color: #64748b;
-        text-align: center;
+        margin-bottom: 2.5rem;
+        position: relative;
     }
 
-    .source-pill-grid {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 0.85rem;
-        margin-top: 1.1rem;
+    .visual-chamber img {
+        max-width: 80%;
+        max-height: 80%;
+        object-fit: contain;
+        filter: drop-shadow(0 25px 50px rgba(0,0,0,0.12));
+        transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
-    .source-pill {
-        padding: 0.9rem 1rem;
-        border-radius: 1rem;
-        background: #f8fafc;
-        min-height: 88px;
+    /* Typography & Headers */
+    .category-kicker {
+        font-size: 0.8rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        color: #6366f1;
+        letter-spacing: 0.12em;
+        margin-bottom: 1.25rem;
+        display: block;
     }
 
-    .product-summary {
-        padding: 1.35rem 1.5rem;
-        margin-bottom: 1rem;
-        background: linear-gradient(135deg, rgba(79, 70, 229, 0.06), rgba(14, 165, 233, 0.06));
-        border-radius: 1.5rem;
-        border: 1px solid rgba(99, 102, 241, 0.12);
-        min-width: 0;
-    }
-
-    .comparison-card h2 {
-        font-size: clamp(2rem, 2.55vw, 3.2rem);
-        line-height: 1.08;
-        overflow-wrap: anywhere;
+    .hero-title {
+        font-size: 3rem;
+        font-weight: 950;
+        color: #0f172a;
+        line-height: 1.1;
+        margin-bottom: 1.5rem;
+        letter-spacing: -0.025em;
     }
 
     .summary-price {
-        font-size: clamp(2rem, 4vw, 3rem);
-        font-weight: 800;
-        color: #111827;
-        line-height: 1.05;
-        overflow-wrap: anywhere;
-    }
-
-    .comparison-list {
-        display: grid;
-        gap: 1rem;
-    }
-
-    .source-card {
-        padding: 1.15rem 1.2rem;
-    }
-
-    .source-card.source-unavailable {
-        background: #f8fafc;
-        border-style: dashed;
-        box-shadow: none;
-    }
-
-    .source-card.source-muted-note {
-        background: #f8fafc;
-        border-style: dashed;
-        box-shadow: none;
-    }
-
-    .source-header {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(170px, 210px);
-        gap: 1rem;
-        align-items: flex-start;
-    }
-
-    .source-meta {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.45rem;
-        margin-top: 0.45rem;
-    }
-
-    .match-badge {
-        background: rgba(59, 130, 246, 0.12);
-        color: #1d4ed8;
+        font-size: 3rem;
+        font-weight: 950;
+        color: #0f172a;
+        line-height: 1;
+        letter-spacing: -0.05em;
     }
 
     .source-stats {
@@ -226,6 +176,7 @@
         flex-wrap: wrap;
     }
 
+    /* ── Deal-Lock widget ── */
     .live-source-card { border-left: 3px solid #6366f1; }
     .live-source--amazon   { border-left-color: #FF9900; }
     .live-source--flipkart { border-left-color: #2874F0; }
@@ -256,6 +207,150 @@
         border-radius: 1rem;
         background: rgba(59, 130, 246, 0.06);
         text-align: center;
+    }
+
+    .deal-lock-card {
+        margin-top: 1.2rem;
+        padding: 1.15rem;
+        border-radius: 1.25rem;
+        background: linear-gradient(135deg, rgba(34, 197, 94, 0.10), rgba(16, 185, 129, 0.08));
+        border: 1px solid rgba(34, 197, 94, 0.18);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    }
+
+    .deal-lock-price-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
+        margin: 1rem 0;
+    }
+
+    .deal-lock-price-box {
+        padding: 0.9rem 1rem;
+        border-radius: 1rem;
+        background: rgba(255, 255, 255, 0.82);
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        min-width: 0;
+    }
+
+    .deal-lock-badge-row {
+        min-height: 40px;
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+        transition: opacity 0.25s ease;
+    }
+
+    .deal-lock-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        padding: 0.45rem 0.9rem;
+        border-radius: 999px;
+        background: #16a34a;
+        color: #ffffff;
+        font-weight: 800;
+        box-shadow: 0 14px 26px -18px rgba(22, 163, 74, 0.9);
+        opacity: 0;
+        transform: translateY(4px);
+        transition: opacity 0.25s ease, transform 0.25s ease, background 0.25s ease;
+        pointer-events: none;
+    }
+
+    .deal-lock-badge.is-visible {
+        opacity: 1;
+        transform: translateY(0);
+        animation: deal-lock-pulse 1.8s ease-in-out infinite;
+    }
+
+    .deal-lock-badge.is-expired {
+        background: #94a3b8;
+        text-decoration: line-through;
+        animation: none;
+    }
+
+    .deal-lock-button {
+        width: 100%;
+        border: 0;
+        border-radius: 999px;
+        background: linear-gradient(135deg, #22c55e, #15803d);
+        color: #ffffff;
+        font-weight: 800;
+        padding: 0.95rem 1.15rem;
+        box-shadow: 0 18px 32px -20px rgba(22, 163, 74, 0.9);
+        transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+    }
+
+    .deal-lock-button:hover:not(:disabled) {
+        transform: translateY(-1px);
+        box-shadow: 0 22px 38px -22px rgba(22, 163, 74, 1);
+    }
+
+    .deal-lock-button:disabled {
+        opacity: 0.7;
+        cursor: not-allowed;
+        box-shadow: none;
+    }
+
+    .deal-lock-timer-section {
+        margin-top: 0.95rem;
+        padding: 0.85rem 1rem;
+        border-radius: 1rem;
+        background: rgba(255, 255, 255, 0.82);
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        transition: opacity 0.25s ease, transform 0.25s ease, filter 0.25s ease;
+    }
+
+    .deal-lock-timer-section.is-expired {
+        opacity: 0.72;
+        filter: grayscale(1);
+    }
+
+    .deal-lock-timer {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+        font-size: 2rem;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        color: #0f172a;
+        line-height: 1;
+    }
+
+    .deal-lock-timer.is-urgent {
+        color: #dc2626;
+    }
+
+    .deal-lock-status {
+        margin-top: 0.9rem;
+        padding: 0.75rem 0.9rem;
+        border-radius: 1rem;
+        font-size: 0.92rem;
+        font-weight: 600;
+        background: rgba(255, 255, 255, 0.78);
+        color: #166534;
+        border: 1px solid rgba(34, 197, 94, 0.16);
+        transition: all 0.25s ease;
+    }
+
+    .deal-lock-status.is-loading {
+        color: #1d4ed8;
+        border-color: rgba(59, 130, 246, 0.18);
+    }
+
+    .deal-lock-status.is-expired,
+    .deal-lock-status.is-idle {
+        color: #475569;
+        border-color: rgba(148, 163, 184, 0.18);
+    }
+
+    .deal-lock-status.is-error {
+        color: #b91c1c;
+        border-color: rgba(239, 68, 68, 0.18);
+    }
+
+    @keyframes deal-lock-pulse {
+        0%, 100% { box-shadow: 0 14px 26px -18px rgba(22, 163, 74, 0.9); }
+        50% { box-shadow: 0 18px 30px -16px rgba(22, 163, 74, 1); }
     }
 
     .source-pill,
@@ -295,7 +390,8 @@
         }
 
         .source-pill-grid,
-        .metric-grid {
+        .metric-grid,
+        .deal-lock-price-grid {
             grid-template-columns: 1fr;
         }
 
@@ -324,62 +420,127 @@
 
 {% block dashboard_content %}
 <section class="comparison-shell">
-    <article class="comparison-card">
-        <div class="detail-image">
-            {% if product.image_url %}
-                <img src="{{ product.image_url }}" alt="{{ product.name }}">
-            {% else %}
-                {% if "Sugar" in product.name %}
-                    <img src="{% static 'images/products/sugar.png' %}" alt="Sugar">
-                {% elif "Formal Shirt" in product.name %}
-                    <img src="{% static 'images/products/formal_shirt.png' %}" alt="Formal Shirt">
-                {% elif "Salwar Suit" in product.name %}
-                    <img src="{% static 'images/products/salwar_suit.png' %}" alt="Salwar Suit">
-                {% elif product.category.name == "Grocery" %}
-                    <img src="{% static 'images/products/sugar.png' %}" alt="Grocery">
-                {% elif product.category.name == "Dresses" %}
-                    <img src="{% static 'images/products/formal_shirt.png' %}" alt="Dresses">
+    <div class="main-detail-column">
+        <article class="premium-panel">
+            <div class="visual-chamber">
+                {% if product.image_url %}
+                    <img src="{{ product.image_url }}" alt="{{ product.name }}">
                 {% else %}
-                    <div class="detail-image-empty">
-                        <i class="fas fa-image fa-3x mb-3 opacity-25"></i>
-                        <span class="small fw-semibold">Authentic product visual arriving soon</span>
-                        <span class="smallest text-muted">Verified DealSphere Catalog</span>
+                    <div class="d-flex flex-column align-items-center gap-2">
+                        <i class="fas fa-image fa-4x text-secondary opacity-25"></i>
+                        <span class="text-secondary fw-bold">Authentic visual arriving soon</span>
                     </div>
                 {% endif %}
-            {% endif %}
-        </div>
-        <span class="badge bg-primary bg-opacity-10 text-primary mb-2">{{ product.category.name }}</span>
-        <h2 class="fw-bold mb-2">{{ product.name }}</h2>
-        <div class="small text-secondary mb-3">
-            {% if product.rating %}
-            <i class="fas fa-star text-warning me-1"></i>{{ product.rating|floatformat:1 }}
-            {% else %}
-            Rating unavailable
-            {% endif %}
-        </div>
-        <p class="text-secondary mb-0">{{ product.description }}</p>
-
-        <div class="source-pill-grid">
-            {% for slot in source_slots %}
-            <div class="source-pill">
-                <div class="small text-secondary mb-1">{{ slot.label }}</div>
-                {% if slot.available %}
-                <strong>Rs.{{ slot.option.price|floatformat:0 }}</strong>
-                <div class="small text-secondary mt-1">
-                    {% if slot.option.match_type == 'exact' %}
-                    Exact match
-                    {% else %}
-                    Related catalog match
-                    {% endif %}
+            </div>
+            <span class="category-kicker">{{ product.category.name }}</span>
+            <h1 class="hero-title">{{ product.name }}</h1>
+            <div class="d-flex align-items-center gap-3 mb-4">
+                {% if product.rating %}
+                <div class="badge bg-warning bg-opacity-10 text-dark fw-bold border border-warning border-opacity-20 px-3 py-2 rounded-3">
+                    <i class="fas fa-star text-warning me-1"></i>{{ product.rating|floatformat:1 }}
                 </div>
-                {% else %}
-                <strong>Unavailable</strong>
-                <div class="small text-secondary mt-1">No live source found</div>
+                {% endif %}
+                {% if product.brand_name %}
+                <div class="text-secondary fw-bold">Brand: {{ product.brand_name }}</div>
                 {% endif %}
             </div>
-            {% endfor %}
+            <p class="text-secondary lead mb-0">{{ product.description }}</p>
+        </article>
+
+        <div class="product-summary premium-panel mt-4">
+            <div class="d-flex justify-content-between align-items-center gap-3 flex-wrap">
+                <div>
+                    <span class="category-kicker">Market Analysis</span>
+                    <h4 class="fw-bold mb-0">Live Comparison Score</h4>
+                </div>
+                <div class="text-end">
+                    {% if comparison_summary.current_best %}
+                    <div class="h3 fw-bold text-primary mb-0">Rs.{{ comparison_summary.current_best.price|floatformat:0 }}</div>
+                    <div class="small text-secondary">Best available currently</div>
+                    {% endif %}
+                </div>
+            </div>
         </div>
-    </article>
+    </div>
+
+    <aside class="sidebar-column">
+        <div
+            class="deal-lock-premium"
+            id="deal-lock-card"
+            data-lock-url="{{ deal_lock_api.lock_url }}"
+            data-status-url="{{ deal_lock_api.status_url }}"
+            data-can-lock="{% if deal_lock_api.enabled and deal_lock_summary.local_price %}1{% else %}0{% endif %}"
+        >
+            <div class="engine-header">
+                <div class="engine-title-group">
+                    <div class="engine-icon"><i class="fas fa-shield-halved"></i></div>
+                    <div class="fw-bold h5 mb-0">Deal-Lock Premium</div>
+                </div>
+                <div class="badge bg-white bg-opacity-20 text-white rounded-pill px-3 py-1 fw-bold">Active</div>
+            </div>
+
+            <p class="small opacity-75 mb-4">Protect yourself from market fluctuations. Reserve the current local price for 30 minutes while you complete your purchase.</p>
+
+            <div class="lock-price-grid">
+                <div class="lock-price-box">
+                    <div class="smallest opacity-75 text-uppercase fw-bold mb-1">Local Best</div>
+                    <div class="h5 fw-bold mb-0">Rs.{{ deal_lock_summary.local_price|default:"--"|floatformat:0 }}</div>
+                </div>
+                <div class="lock-price-box">
+                    <div class="smallest opacity-75 text-uppercase fw-bold mb-1">Global Min</div>
+                    <div class="h5 fw-bold mb-0">Rs.{{ deal_lock_summary.online_price|default:"--"|floatformat:0 }}</div>
+                </div>
+            </div>
+
+            <div class="deal-lock-badge-row mb-3">
+                <span id="deal-lock-badge" class="badge bg-white text-success rounded-pill px-3 py-2 fw-bold d-none">
+                    🔒 Locked at Rs.<span id="deal-lock-badge-price"></span>
+                </span>
+            </div>
+
+            {% if deal_lock_api.enabled %}
+            <div id="deal-lock-timer-section" class="lock-timer-premium d-none">00:00</div>
+            
+            <button
+                type="button"
+                id="deal-lock-button"
+                class="btn-premium-lock"
+                {% if not deal_lock_summary.local_price or deal_lock_summary.is_locked %}disabled{% endif %}
+            >
+                <span class="deal-lock-button-label">{% if deal_lock_summary.is_locked %}🔒 Deal Locked{% else %}🔒 Reserve Price{% endif %}</span>
+            </button>
+            {% else %}
+            <a href="{% url 'login' %}" class="btn-premium-lock text-decoration-none">Login to Lock</a>
+            {% endif %}
+
+            <div id="deal-lock-status" class="mt-4 small opacity-75 text-center">
+                {% if deal_lock_summary.is_locked %}
+                Reservation active. Ready for checkout.
+                {% elif deal_lock_summary.local_price %}
+                Ready for price protection.
+                {% else %}
+                No lockable local price found.
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="premium-panel">
+            <h5 class="fw-bold mb-4">Source Quick-Stats</h5>
+            <div class="d-flex flex-column gap-3">
+                {% for slot in source_slots %}
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="text-secondary fw-bold small text-uppercase">{{ slot.label }}</span>
+                    {% if slot.available %}
+                    <span class="fw-bold text-dark">Rs.{{ slot.option.price|floatformat:0 }}</span>
+                    {% else %}
+                    <span class="text-secondary small">Out of stock</span>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </aside>
+</section>
 
     <section>
         <div class="product-summary">
@@ -494,7 +655,7 @@
                             </form>
                             {% endif %}
                             {% if option.source == 'local' %}
-                            <a href="{% url 'dashboard_deal_lock_product' option.product_id %}" class="btn-premium btn-premium-secondary btn-sm text-center">Request price match</a>
+                            <a href="#deal-lock-card" class="btn-premium btn-premium-secondary btn-sm text-center">Lock Deal</a>
                             {% elif option.external_url %}
                             <a href="{{ option.external_url }}" target="_blank" rel="noopener" class="btn-premium btn-premium-secondary btn-sm text-center">Open on {{ option.source_name }}</a>
                             {% endif %}
@@ -523,6 +684,20 @@
                         <div class="small fw-semibold text-secondary">No fake comparisons</div>
                     </div>
                 </div>
+                {% if comparison_search_links %}
+                <div class="mt-3 d-flex gap-2 flex-wrap">
+                    {% for link in comparison_search_links %}
+                    {% if link.external_url %}
+                    <a href="{{ link.external_url }}" target="_blank" rel="noopener noreferrer" class="btn-premium btn-premium-secondary btn-sm text-center">
+                        <i class="fas fa-arrow-up-right-from-square me-1"></i>Search {{ link.label }}
+                    </a>
+                    {% endif %}
+                    {% endfor %}
+                </div>
+                <div class="small text-secondary mt-2">
+                    These links are search helpers only and are not counted as matched comparison prices.
+                </div>
+                {% endif %}
             </article>
             {% endif %}
         </div>
@@ -817,3 +992,378 @@
     </aside>
 </section>
 {% endblock %}
+
+{% block extra_js %}
+{{ block.super }}
+<script>
+(() => {
+    const root = document.getElementById("deal-lock-card");
+    const button = document.getElementById("deal-lock-button");
+    const timerSection = document.getElementById("deal-lock-timer-section");
+    const timerValue = document.getElementById("deal-lock-timer");
+    const badge = document.getElementById("deal-lock-badge");
+    const badgePrice = document.getElementById("deal-lock-badge-price");
+    const statusBox = document.getElementById("deal-lock-status");
+
+    if (!root || !statusBox) {
+        return;
+    }
+
+    const canLock = root.dataset.canLock === "1";
+    const lockUrl = root.dataset.lockUrl;
+    const statusUrl = root.dataset.statusUrl;
+    let remainingSeconds = 0;
+    let lockedPrice = null;
+    let countdownHandle = null;
+
+    function getCsrfToken() {
+        const cookieValue = document.cookie
+            .split("; ")
+            .find((row) => row.startsWith("csrftoken="));
+        return cookieValue ? decodeURIComponent(cookieValue.split("=")[1]) : "";
+    }
+
+    function formatTime(totalSeconds) {
+        const safeSeconds = Math.max(totalSeconds, 0);
+        const minutes = Math.floor(safeSeconds / 60);
+        const seconds = safeSeconds % 60;
+        return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+    }
+
+    function clearCountdown() {
+        if (countdownHandle) {
+            clearInterval(countdownHandle);
+            countdownHandle = null;
+        }
+    }
+
+    function setStatus(message, kind) {
+        statusBox.textContent = message;
+        statusBox.classList.remove("is-idle", "is-loading", "is-error", "is-expired");
+        if (kind) {
+            statusBox.classList.add(kind);
+        }
+    }
+
+    function showLockedBadge(price, expired = false) {
+        if (!badge || !badgePrice) {
+            return;
+        }
+        badgePrice.textContent = Number(price).toFixed(0);
+        badge.classList.add("is-visible");
+        badge.classList.toggle("is-expired", expired);
+    }
+
+    function hideLockedBadge() {
+        if (!badge) {
+            return;
+        }
+        badge.classList.remove("is-visible", "is-expired");
+    }
+
+    function renderUnlocked(message = "Lock the current local-store price before it changes.") {
+        clearCountdown();
+        remainingSeconds = 0;
+        if (timerSection) {
+            timerSection.classList.add("d-none");
+            timerSection.classList.remove("is-expired");
+        }
+        if (timerValue) {
+            timerValue.textContent = "00:00";
+            timerValue.classList.remove("is-urgent");
+        }
+        if (button) {
+            button.disabled = !canLock;
+            button.querySelector(".deal-lock-button-label").textContent = "🔒 Lock Deal";
+            button.classList.remove("is-loading");
+        }
+        if (lockedPrice !== null) {
+            showLockedBadge(lockedPrice, false);
+        } else {
+            hideLockedBadge();
+        }
+        setStatus(message, "is-idle");
+    }
+
+    function renderExpired() {
+        clearCountdown();
+        if (timerSection) {
+            timerSection.classList.remove("d-none");
+            timerSection.classList.add("is-expired");
+        }
+        if (timerValue) {
+            timerValue.textContent = "00:00";
+            timerValue.classList.add("is-urgent");
+        }
+        if (button) {
+            button.disabled = !canLock;
+            button.querySelector(".deal-lock-button-label").textContent = "🔒 Lock Deal";
+            button.classList.remove("is-loading");
+        }
+        if (lockedPrice !== null) {
+            showLockedBadge(lockedPrice, true);
+        }
+        setStatus("Deal Expired. You can lock the latest local price again.", "is-expired");
+    }
+
+    function tick() {
+        if (!timerValue) {
+            return;
+        }
+
+        if (remainingSeconds <= 0) {
+            renderExpired();
+            return;
+        }
+
+        timerValue.textContent = formatTime(remainingSeconds);
+        timerValue.classList.toggle("is-urgent", remainingSeconds <= 300);
+        remainingSeconds -= 1;
+    }
+
+    function startCountdown(seconds) {
+        remainingSeconds = Number(seconds || 0);
+        clearCountdown();
+        if (timerSection) {
+            timerSection.classList.remove("d-none", "is-expired");
+        }
+        tick();
+        countdownHandle = window.setInterval(tick, 1000);
+    }
+
+    function renderLocked(payload) {
+        lockedPrice = payload.locked_price;
+        if (button) {
+            button.disabled = true;
+            button.querySelector(".deal-lock-button-label").textContent = "🔒 Deal Locked";
+            button.classList.remove("is-loading");
+        }
+        showLockedBadge(payload.locked_price, false);
+        setStatus("Locked! Your reserved price is active until the timer ends.", "");
+        startCountdown(payload.time_remaining_seconds || 0);
+    }
+
+    async function syncLockStatus() {
+        if (!statusUrl || !canLock) {
+            return;
+        }
+
+        try {
+            const response = await fetch(statusUrl, {
+                method: "GET",
+                headers: { "X-Requested-With": "XMLHttpRequest" },
+                credentials: "same-origin",
+            });
+
+            if (response.redirected) {
+                window.location.href = response.url;
+                return;
+            }
+
+            const data = await response.json();
+            if (data.locked) {
+                renderLocked(data);
+            } else {
+                lockedPrice = null;
+                renderUnlocked();
+            }
+        } catch (error) {
+            renderUnlocked("Unable to refresh the current lock right now.");
+        }
+    }
+
+    if (button && lockUrl) {
+        button.addEventListener("click", async () => {
+            if (button.disabled || !canLock) {
+                return;
+            }
+
+            button.disabled = true;
+            button.querySelector(".deal-lock-button-label").textContent = "Locking...";
+            setStatus("Locking the current local-store price...", "is-loading");
+
+            try {
+                const response = await fetch(lockUrl, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": getCsrfToken(),
+                        "X-Requested-With": "XMLHttpRequest",
+                    },
+                    credentials: "same-origin",
+                    body: JSON.stringify({}),
+                });
+
+                if (response.redirected) {
+                    window.location.href = response.url;
+                    return;
+                }
+
+                const data = await response.json();
+                if (!response.ok || !data.success) {
+                    button.disabled = false;
+                    button.querySelector(".deal-lock-button-label").textContent = "🔒 Lock Deal";
+                    setStatus(data.message || "Unable to lock this deal right now.", "is-error");
+                    return;
+                }
+
+                renderLocked(data);
+            } catch (error) {
+                button.disabled = false;
+                button.querySelector(".deal-lock-button-label").textContent = "🔒 Lock Deal";
+                setStatus("Unable to reach the server. Please try again.", "is-error");
+            }
+        });
+    }
+
+    syncLockStatus();
+})();
+</script>
+{% endblock %}
+{% comment %}
+
+{% block extra_js %}
+{{ block.super }}
+{% if user.is_authenticated and not user.is_staff and not user.is_merchant %}
+<script>
+(function () {
+    'use strict';
+
+    /* ── Helpers ── */
+
+    // Return the CSRF token from the cookie Django sets
+    function getCsrf() {
+        var match = document.cookie.match(/csrftoken=([^;]+)/);
+        return match ? match[1] : '';
+    }
+
+    // Format seconds as MM:SS
+    function fmtTime(sec) {
+        var m = Math.floor(sec / 60);
+        var s = sec % 60;
+        return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+    }
+
+    /* ── DOM refs ── */
+    var widget    = document.getElementById('dl-widget');
+    if (!widget) return;   // not logged in / not a customer
+
+    var lockBtn   = document.getElementById('dl-lock-btn');
+    var timerEl   = document.getElementById('dl-timer');
+    var timerWrap = document.getElementById('dl-timer-wrap');
+    var lockedInfo= document.getElementById('dl-locked-info');
+    var lockedPrice= document.getElementById('dl-locked-price');
+    var statusMsg = document.getElementById('dl-status-msg');
+
+    var LOCK_URL   = widget.dataset.lockUrl;
+    var STATUS_URL = widget.dataset.statusUrl;
+
+    var countdownInterval = null;
+
+    /* ── Timer ── */
+
+    function startCountdown(seconds) {
+        // Clear any previous interval
+        if (countdownInterval) clearInterval(countdownInterval);
+
+        var remaining = seconds;
+        timerEl.textContent = fmtTime(remaining);
+        timerWrap.style.display = 'block';
+
+        countdownInterval = setInterval(function () {
+            remaining -= 1;
+
+            // Turn red under 5 minutes
+            if (remaining <= 300) {
+                timerEl.classList.add('dl-timer-urgent');
+            }
+
+            if (remaining <= 0) {
+                clearInterval(countdownInterval);
+                timerEl.textContent = '00:00';
+                onExpired();
+                return;
+            }
+
+            timerEl.textContent = fmtTime(remaining);
+        }, 1000);
+    }
+
+    /* ── State transitions ── */
+
+    // Transition to "locked" UI state
+    function showLocked(price, remainingSeconds) {
+        lockedPrice.textContent = 'Rs.' + parseFloat(price).toFixed(0);
+        lockedInfo.style.display = 'block';
+        lockBtn.disabled = true;
+        lockBtn.textContent = '🔒 Deal Locked';
+        statusMsg.style.display = 'none';
+        startCountdown(remainingSeconds);
+    }
+
+    // Transition to "expired / not locked" UI state
+    function onExpired() {
+        lockedInfo.style.display = 'none';
+        timerWrap.style.display = 'none';
+        lockBtn.disabled = false;
+        lockBtn.textContent = '🔒 Lock Deal';
+        showStatus('Deal expired. You can lock it again.', 'text-secondary dl-expired-msg');
+    }
+
+    function showStatus(text, cls) {
+        statusMsg.textContent = text;
+        statusMsg.className = 'small mb-2 ' + (cls || '');
+        statusMsg.style.display = 'block';
+    }
+
+    /* ── On page load: restore timer if lock is active ── */
+
+    fetch(STATUS_URL, { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+            if (data.locked && data.time_remaining_seconds > 0) {
+                showLocked(data.locked_price, data.time_remaining_seconds);
+            }
+        })
+        .catch(function () { /* silent — non-critical */ });
+
+    /* ── Button click: send POST to lock the deal ── */
+
+    lockBtn.addEventListener('click', function () {
+        lockBtn.disabled = true;
+        lockBtn.textContent = 'Locking...';
+        statusMsg.style.display = 'none';
+
+        fetch(LOCK_URL, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'X-CSRFToken': getCsrf(),
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({}),
+        })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+            if (data.success) {
+                showLocked(data.locked_price, data.time_remaining_seconds);
+                if (data.already_locked) {
+                    showStatus('You already had an active lock — timer restored.', 'text-success');
+                }
+            } else {
+                lockBtn.disabled = false;
+                lockBtn.textContent = '🔒 Lock Deal';
+                showStatus(data.error || 'Could not lock this deal.', 'text-danger');
+            }
+        })
+        .catch(function () {
+            lockBtn.disabled = false;
+            lockBtn.textContent = '🔒 Lock Deal';
+            showStatus('Network error. Please try again.', 'text-danger');
+        });
+    });
+}());
+</script>
+{% endif %}
+{% endblock %}
+{% endcomment %}

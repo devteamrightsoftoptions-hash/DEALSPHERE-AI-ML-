@@ -17,8 +17,8 @@ from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.core.exceptions import ValidationError
 from django.db import OperationalError
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
-from django.db.models import Avg, Count, F, Q, Sum
-from django.http import Http404
+from django.db.models import Avg, Count, F, Min, Q, Sum
+from django.http import Http404, JsonResponse
 from django.shortcuts import redirect
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
@@ -34,12 +34,14 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from apps.admin_panel.services import AdminService
 from apps.api.ai_services import RealAIService
 from apps.api.external_feeds import RealTimePriceService
+from apps.core.category_seed import CATEGORY_PRODUCT_CATALOG
 from apps.core.catalog_loader import CatalogBootstrapService
 from apps.core.models import (
     Cart,
     CartItem,
     Brand,
     Category,
+    DealLock,
     Merchant,
     Notification,
     Offer,
@@ -248,6 +250,143 @@ def _retailer_search_url(source: str, product_name: str) -> str:
     return ""
 
 
+def _svg_escape(value: str) -> str:
+    return (
+        str(value or "")
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+    )
+
+
+def _product_visual_palette(category_name: str):
+    palettes = {
+        "Electronics": ("#eef4ff", "#dff7f4", "#2563eb", "#14b8a6"),
+        "Home & Kitchen Appliances": ("#fff7ed", "#fee2e2", "#f97316", "#ef4444"),
+        "Computer Accessories": ("#ecfeff", "#e0e7ff", "#0891b2", "#4f46e5"),
+        "Office Products": ("#f8fafc", "#e0f2fe", "#0f172a", "#0284c7"),
+        "Beauty": ("#fff1f2", "#fdf2f8", "#e11d48", "#ec4899"),
+        "Apparels": ("#f5f3ff", "#ede9fe", "#7c3aed", "#6366f1"),
+        "Grocery": ("#f0fdf4", "#dcfce7", "#16a34a", "#65a30d"),
+        "Stationery": ("#fff7ed", "#fef3c7", "#ea580c", "#d97706"),
+        "Home Improvement": ("#fefce8", "#ffedd5", "#ca8a04", "#f97316"),
+        "Health & Personal Care": ("#f0fdfa", "#ecfeff", "#0f766e", "#06b6d4"),
+        "Toys & Games": ("#fdf4ff", "#ede9fe", "#9333ea", "#8b5cf6"),
+    }
+    canonical_name = _project_category_name(category_name) or _pretty_category_label(category_name) or "General"
+    return palettes.get(canonical_name, ("#eef2ff", "#e2e8f0", "#4f46e5", "#0f172a"))
+
+
+def _product_visual_shape(category_name: str, primary: str, secondary: str) -> str:
+    canonical_name = _project_category_name(category_name) or _pretty_category_label(category_name) or "General"
+
+    if canonical_name == "Electronics":
+        return (
+            f"<rect x='128' y='34' width='104' height='148' rx='26' fill='white' opacity='0.98'/>"
+            f"<rect x='144' y='52' width='72' height='96' rx='14' fill='{primary}' opacity='0.18'/>"
+            f"<circle cx='180' cy='162' r='6' fill='{secondary}' opacity='0.82'/>"
+        )
+    if canonical_name == "Computer Accessories":
+        return (
+            f"<rect x='96' y='54' width='168' height='94' rx='18' fill='white' opacity='0.98'/>"
+            f"<rect x='112' y='68' width='136' height='64' rx='10' fill='{primary}' opacity='0.16'/>"
+            f"<rect x='162' y='148' width='36' height='16' rx='5' fill='white' opacity='0.98'/>"
+            f"<rect x='134' y='166' width='92' height='10' rx='5' fill='{secondary}' opacity='0.82'/>"
+        )
+    if canonical_name == "Home & Kitchen Appliances":
+        return (
+            f"<rect x='130' y='38' width='100' height='144' rx='18' fill='white' opacity='0.98'/>"
+            f"<rect x='130' y='106' width='100' height='2' fill='{primary}' opacity='0.28'/>"
+            f"<rect x='206' y='70' width='6' height='26' rx='3' fill='{secondary}' opacity='0.75'/>"
+            f"<rect x='206' y='120' width='6' height='32' rx='3' fill='{secondary}' opacity='0.75'/>"
+        )
+    if canonical_name in {"Office Products", "Stationery"}:
+        return (
+            f"<rect x='118' y='40' width='124' height='140' rx='14' fill='white' opacity='0.98'/>"
+            f"<rect x='134' y='58' width='92' height='6' rx='3' fill='{primary}' opacity='0.82'/>"
+            f"<rect x='134' y='80' width='92' height='6' rx='3' fill='{primary}' opacity='0.34'/>"
+            f"<rect x='134' y='100' width='92' height='6' rx='3' fill='{primary}' opacity='0.34'/>"
+            f"<rect x='134' y='120' width='72' height='6' rx='3' fill='{secondary}' opacity='0.42'/>"
+        )
+    if canonical_name in {"Beauty", "Health & Personal Care"}:
+        return (
+            f"<rect x='142' y='54' width='76' height='112' rx='26' fill='white' opacity='0.98'/>"
+            f"<rect x='160' y='36' width='40' height='24' rx='10' fill='{secondary}' opacity='0.84'/>"
+            f"<rect x='162' y='80' width='36' height='56' rx='12' fill='{primary}' opacity='0.16'/>"
+            f"<rect x='172' y='96' width='16' height='24' rx='5' fill='{secondary}' opacity='0.72'/>"
+        )
+    if canonical_name == "Apparels":
+        return (
+            f"<path d='M132 72 L152 44 L168 56 L192 56 L208 44 L228 72 L212 88 L212 174 "
+            f"L148 174 L148 88 Z' fill='white' opacity='0.98'/>"
+            f"<path d='M158 88 H202 V158 H158 Z' fill='{primary}' opacity='0.14'/>"
+        )
+    if canonical_name == "Grocery":
+        return (
+            f"<path d='M130 82 Q180 32 230 82 L220 176 H140 Z' fill='white' opacity='0.98'/>"
+            f"<path d='M152 82 Q180 56 208 82' fill='none' stroke='{secondary}' stroke-width='8' stroke-linecap='round' opacity='0.78'/>"
+            f"<circle cx='162' cy='116' r='12' fill='{primary}' opacity='0.22'/>"
+            f"<circle cx='198' cy='128' r='14' fill='{secondary}' opacity='0.22'/>"
+        )
+    if canonical_name == "Home Improvement":
+        return (
+            f"<rect x='114' y='92' width='132' height='74' rx='18' fill='white' opacity='0.98'/>"
+            f"<rect x='146' y='68' width='68' height='22' rx='11' fill='{secondary}' opacity='0.86'/>"
+            f"<rect x='156' y='114' width='48' height='10' rx='5' fill='{primary}' opacity='0.34'/>"
+            f"<rect x='172' y='128' width='16' height='28' rx='6' fill='{primary}' opacity='0.72'/>"
+        )
+    if canonical_name == "Toys & Games":
+        return (
+            f"<path d='M122 118 Q122 82 158 82 H202 Q238 82 238 118 Q238 146 210 150 "
+            f"L194 132 H166 L150 150 Q122 146 122 118 Z' fill='white' opacity='0.98'/>"
+            f"<circle cx='162' cy='116' r='8' fill='{primary}' opacity='0.78'/>"
+            f"<circle cx='198' cy='108' r='6' fill='{secondary}' opacity='0.78'/>"
+            f"<circle cx='214' cy='122' r='6' fill='{primary}' opacity='0.48'/>"
+        )
+    return (
+        f"<rect x='124' y='52' width='112' height='112' rx='26' fill='white' opacity='0.98'/>"
+        f"<path d='M124 96 L180 64 L236 96 L236 140 L180 172 L124 140 Z' fill='{primary}' opacity='0.18'/>"
+        f"<path d='M124 96 L180 128 L236 96' fill='none' stroke='{secondary}' stroke-width='8' stroke-linecap='round' opacity='0.72'/>"
+    )
+
+
+def _product_visual_data_uri(product_name: str, category_name: str) -> str:
+    from urllib.parse import quote as _quote
+
+    product_label = str(product_name or "DealSphere Product").strip() or "DealSphere Product"
+    category_label = _pretty_category_label(category_name) or "Product"
+    short_label = product_label[:22].rstrip()
+    if len(product_label) > 22:
+        short_label += "..."
+    badge_text = "".join(
+        token[0].upper()
+        for token in re.findall(r"[A-Za-z0-9]+", product_label)[:2]
+    ) or "DS"
+    bg_start, bg_end, primary, secondary = _product_visual_palette(category_label)
+    svg = (
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 220' role='img' "
+        f"aria-label='{_svg_escape(product_label)}'>"
+        "<defs>"
+        "<linearGradient id='g' x1='0%' y1='0%' x2='100%' y2='100%'>"
+        f"<stop offset='0%' stop-color='{bg_start}'/>"
+        f"<stop offset='100%' stop-color='{bg_end}'/>"
+        "</linearGradient>"
+        "</defs>"
+        "<rect width='360' height='220' rx='28' fill='url(#g)'/>"
+        f"<circle cx='56' cy='42' r='44' fill='{primary}' opacity='0.08'/>"
+        f"<circle cx='318' cy='188' r='52' fill='{secondary}' opacity='0.10'/>"
+        "<rect x='20' y='18' width='152' height='28' rx='14' fill='white' opacity='0.86'/>"
+        f"<text x='34' y='37' font-family='Segoe UI, Arial, sans-serif' font-size='14' font-weight='700' fill='#475569'>{_svg_escape(category_label.upper())}</text>"
+        "<rect x='282' y='18' width='58' height='34' rx='17' fill='white' opacity='0.9'/>"
+        f"<text x='311' y='40' text-anchor='middle' font-family='Segoe UI, Arial, sans-serif' font-size='15' font-weight='800' fill='{primary}'>{_svg_escape(badge_text)}</text>"
+        f"{_product_visual_shape(category_label, primary, secondary)}"
+        "<rect x='22' y='176' width='220' height='26' rx='13' fill='white' opacity='0.88'/>"
+        f"<text x='36' y='194' font-family='Segoe UI, Arial, sans-serif' font-size='16' font-weight='700' fill='#0f172a'>{_svg_escape(short_label)}</text>"
+        "</svg>"
+    )
+    return f"data:image/svg+xml;utf8,{_quote(svg)}"
+
+
 def _best_offer_payload(product):
     offer = product.offers.filter(is_active=True).select_related("merchant").order_by("price").first()
     if offer:
@@ -319,12 +458,70 @@ def _best_offer_payload(product):
 
 
 def _online_baseline_price(product):
+    best_candidate = _best_bookable_online_candidate(product)
+    if best_candidate:
+        return best_candidate.price
+
     prices = [
         value
         for value in [_to_float(product.amazon_price), _to_float(product.flipkart_price), _to_float(product.myntra_price)]
         if value is not None
     ]
     return min(prices) if prices else None
+
+
+def _bookable_online_candidates(product):
+    if not getattr(product, "id", None):
+        return []
+
+    try:
+        comparison_candidates = ProductService.get_comparison_candidates(product.id)
+    except Exception:
+        comparison_candidates = []
+
+    slots = []
+    seen_sources = set()
+    for candidate in comparison_candidates:
+        source = candidate.get("source")
+        if source not in {"amazon", "flipkart", "myntra"}:
+            continue
+        if candidate.get("is_price_estimated"):
+            continue
+        if source in seen_sources:
+            continue
+
+        seen_sources.add(source)
+        delivery_time_hours = int(candidate.get("delivery_time_hours") or 24)
+        slots.append(
+            SimpleNamespace(
+                product_id=candidate.get("product_id") or product.id,
+                product_name=candidate.get("product_name") or product.name,
+                source=source,
+                label=candidate.get("source_name") or source.title(),
+                merchant=candidate.get("source_name") or source.title(),
+                price=float(candidate.get("price") or 0),
+                delivery_time_hours=delivery_time_hours,
+                delivery=f"{delivery_time_hours}h",
+                match_type=candidate.get("match_type") or "exact",
+                match_score=float(candidate.get("match_score") or 0),
+                is_cheapest=False,
+            )
+        )
+
+    if not slots:
+        return []
+
+    cheapest_price = min(slot.price for slot in slots)
+    for slot in slots:
+        slot.is_cheapest = slot.price == cheapest_price
+    return slots
+
+
+def _best_bookable_online_candidate(product):
+    candidates = _bookable_online_candidates(product)
+    if not candidates:
+        return None
+    return min(candidates, key=lambda item: (item.price, item.delivery_time_hours, item.label))
 
 
 def _online_offer_payload(product):
@@ -403,7 +600,7 @@ def _product_card(product):
     return SimpleNamespace(
         id=product.id,
         name=product.name,
-        image_url=product.image_url,
+        image_url=product.image_url or _product_visual_data_uri(product.name, category_name),
         category=SimpleNamespace(name=category_name),
         category_id=product.category_id,
         brand_name=product.brand.name if product.brand else None,
@@ -435,11 +632,36 @@ def _pretty_category_label(value):
     return text.strip()
 
 
+PROJECT_CATEGORY_ORDER = list(CATEGORY_PRODUCT_CATALOG.keys())
+PROJECT_CATEGORY_SET = set(PROJECT_CATEGORY_ORDER)
+PROJECT_CATEGORY_ALIASES = {
+    "Home & Kitchen": "Home & Kitchen Appliances",
+    "Home And Kitchen": "Home & Kitchen Appliances",
+    "Computers & Accessories": "Computer Accessories",
+    "Computer & Accessories": "Computer Accessories",
+    "Computer Accessories": "Computer Accessories",
+    "Dress": "Apparels",
+    "Dresses": "Apparels",
+}
+
+
+def _project_category_name(value):
+    pretty = _pretty_category_label(value)
+    if not pretty:
+        return None
+    normalized = PROJECT_CATEGORY_ALIASES.get(pretty, pretty)
+    return normalized if normalized in PROJECT_CATEGORY_SET else None
+
+
 def _is_customer_user(user):
     return bool(user and user.is_authenticated and not user.is_staff and not user.is_merchant)
 
 
 def _online_baseline_source(product):
+    best_candidate = _best_bookable_online_candidate(product)
+    if best_candidate:
+        return best_candidate.label
+
     prices = []
     if product.amazon_price is not None:
         prices.append(("Amazon", float(product.amazon_price)))
@@ -450,6 +672,23 @@ def _online_baseline_source(product):
     if not prices:
         return None
     return min(prices, key=lambda item: item[1])[0]
+
+
+def _active_product_deal_lock(user, product):
+    if not user or not getattr(user, "is_authenticated", False):
+        return None
+
+    lock = (
+        DealLock.objects.filter(user=user, product=product, is_active=True)
+        .select_related("offer__merchant", "product")
+        .order_by("-locked_at", "-created_at")
+        .first()
+    )
+    if not lock:
+        return None
+    if lock.expire_if_needed():
+        return None
+    return lock if lock.is_valid() else None
 
 
 def _category_spotlights(cards, categories):
@@ -566,6 +805,99 @@ def _dataset_directory_entries():
         )
 
     return entries
+
+
+def _external_api_connection_entries():
+    api_configs = [
+        (
+            "Amazon Reviews",
+            getattr(settings, "AMAZON_REVIEW_API_SETTINGS", {}) or {},
+            "Live Amazon review lookup",
+        ),
+        (
+            "Amazon Product Snapshot",
+            getattr(settings, "AMAZON_PRODUCT_INFO_API_SETTINGS", {}) or {},
+            "Live Amazon snapshot lookup",
+        ),
+        (
+            "Product Price History",
+            getattr(settings, "PRODUCT_PRICE_HISTORY_API_SETTINGS", {}) or {},
+            "Historical price timeline lookup",
+        ),
+        (
+            "Realtime Product Search",
+            getattr(settings, "REALTIME_PRODUCT_SEARCH_API_SETTINGS", {}) or {},
+            "External search, offers, details, and deals",
+        ),
+        (
+            "Realtime Product Enrichment",
+            getattr(settings, "REALTIME_PRODUCT_API_SETTINGS", {}) or {},
+            "Live marketplace detail enrichment",
+        ),
+        (
+            "External Fashion Feed",
+            getattr(settings, "EXTERNAL_FASHION_FEED_SETTINGS", {}) or {},
+            "Female footwear discovery feed",
+        ),
+    ]
+
+    entries = []
+    for name, config, purpose in api_configs:
+        endpoint = (
+            str(config.get("endpoint", "")).strip()
+            or str(config.get("search_endpoint", "")).strip()
+            or str(config.get("female_footwear_endpoint", "")).strip()
+        )
+        host = str(config.get("host", "")).strip()
+        requires_key = "key" in config
+        defaults = []
+        if config.get("default_country"):
+            defaults.append(f"country={config['default_country']}")
+        if config.get("default_language"):
+            defaults.append(f"language={config['default_language']}")
+        if config.get("default_domain"):
+            defaults.append(f"domain={config['default_domain']}")
+        if config.get("timeout_seconds"):
+            defaults.append(f"timeout={config['timeout_seconds']}s")
+
+        entries.append(
+            SimpleNamespace(
+                name=name,
+                purpose=purpose,
+                enabled=bool(config.get("enabled")) or bool(endpoint and (config.get("key") if requires_key else True)),
+                host=host or "Not configured",
+                endpoint=endpoint or "Not configured",
+                has_key=None if not requires_key else bool(config.get("key")),
+                key_status_label=(
+                    "No API key required"
+                    if not requires_key
+                    else ("API key present" if bool(config.get("key")) else "API key missing")
+                ),
+                defaults=", ".join(defaults) if defaults else "No defaults",
+            )
+        )
+    return entries
+
+
+def _admin_api_route_entries():
+    routes = [
+        ("Dashboard JSON", "admin_api:dashboard", "Admin overview payload"),
+        ("Users JSON", "admin_api:user_management", "User management list"),
+        ("Merchants JSON", "admin_api:merchant_management", "Merchant moderation list"),
+        ("Products JSON", "admin_api:product_management", "Catalog product list"),
+        ("Offers JSON", "admin_api:offer_management", "Merchant offer list"),
+        ("Orders JSON", "admin_api:order_management", "Order management list"),
+        ("Price Matches JSON", "admin_api:price_match_management", "Price-match request list"),
+        ("Categories JSON", "admin_api:category_management", "Category management list"),
+        ("Brands JSON", "admin_api:brand_management", "Brand management list"),
+        ("Analytics JSON", "admin_api:analytics", "Admin analytics payload"),
+        ("System Health JSON", "admin_api:system_health", "Admin health payload"),
+        ("API Docs", "swagger-ui", "Browsable OpenAPI docs"),
+    ]
+    return [
+        SimpleNamespace(name=name, url=reverse(route_name), purpose=purpose)
+        for name, route_name, purpose in routes
+    ]
 
 
 class BaseSiteView(TemplateView):
@@ -855,7 +1187,11 @@ class SearchResultsPageView(DashboardShellContextMixin, BaseSiteView):
         query = self.request.GET.get("q", "").strip()
         sort_by = self.request.GET.get("sort_by", "relevance")
         fallback_message = None
-        selected_categories = {item.strip() for item in self.request.GET.getlist("category") if item.strip()}
+        selected_categories = {
+            _project_category_name(item) or item.strip()
+            for item in self.request.GET.getlist("category")
+            if item.strip()
+        }
 
         filters = {
             "min_price": self.request.GET.get("min_price"),
@@ -928,11 +1264,6 @@ class SearchResultsPageView(DashboardShellContextMixin, BaseSiteView):
             except Exception:
                 pass
 
-        if selected_categories:
-            products = [
-                product for product in products if product.category and product.category.name in selected_categories
-            ]
-
         if filters["verified_only"]:
             products = [
                 product
@@ -952,7 +1283,22 @@ class SearchResultsPageView(DashboardShellContextMixin, BaseSiteView):
                     if (_max_offer_discount(product) or 0) >= min_discount
                 ]
 
-        product_cards = [_product_card(product) for product in products]
+        all_product_cards = [card for card in (_product_card(product) for product in products) if card.best_offer]
+
+        category_counts = defaultdict(int)
+        for card in all_product_cards:
+            project_category = _project_category_name(card.category.name if getattr(card, "category", None) else "")
+            if project_category:
+                category_counts[project_category] += 1
+
+        if selected_categories:
+            product_cards = [
+                card
+                for card in all_product_cards
+                if _project_category_name(card.category.name if getattr(card, "category", None) else "") in selected_categories
+            ]
+        else:
+            product_cards = list(all_product_cards)
 
         # Merge external fashion feed cards into the first page for trending view
         if is_trending_view and external_fashion_cards:
@@ -978,20 +1324,14 @@ class SearchResultsPageView(DashboardShellContextMixin, BaseSiteView):
         except EmptyPage:
             page_obj = paginator.page(paginator.num_pages)
 
-        hidden_filter_categories = {"musicalinstruments", "car&motorbike"}
-        category_filters = list(
-            Category.objects.annotate(product_count=Count("products"))
-            .filter(product_count__gt=0)
-            .order_by("-product_count", "name")
-            .values("name", "product_count")
-        )
         category_filters = [
             {
-                **category,
-                "display_name": _pretty_category_label(category.get("name")),
+                "name": category_name,
+                "display_name": category_name,
+                "product_count": category_counts[category_name],
             }
-            for category in category_filters
-            if str(category.get("name", "")).strip().lower() not in hidden_filter_categories
+            for category_name in PROJECT_CATEGORY_ORDER
+            if category_counts.get(category_name, 0) > 0
         ]
 
         filter_meta = {
@@ -1054,12 +1394,12 @@ class ProductDetailPageView(DashboardShellContextMixin, BaseSiteView):
             for offer in details["offers"]
         ]
 
-        comparison_options = []
+        all_comparison_options = []
+        comparison_search_links = []
         for candidate in ProductService.get_comparison_candidates(product_id):
             match_type = candidate.get("match_type", "exact")
             match_score = candidate.get("match_score")
-            comparison_options.append(
-                SimpleNamespace(
+            option = SimpleNamespace(
                     product_id=candidate.get("product_id", product.id),
                     product_name=candidate.get("product_name", product.name),
                     source=candidate["source"],
@@ -1086,8 +1426,18 @@ class ProductDetailPageView(DashboardShellContextMixin, BaseSiteView):
                     ),
                     is_price_estimated=bool(candidate.get("is_price_estimated", False)),
                 )
-            )
+            all_comparison_options.append(option)
+            if option.is_price_estimated or option.match_type == "search_redirect":
+                comparison_search_links.append(
+                    SimpleNamespace(
+                        key=option.source,
+                        label=option.source_name,
+                        external_url=option.external_url,
+                        note=option.match_note,
+                    )
+                )
 
+        comparison_options = [option for option in all_comparison_options if not option.is_price_estimated]
         available_prices = [option.price for option in comparison_options]
         lowest_price = min(available_prices) if available_prices else None
         highest_price = max(available_prices) if available_prices else None
@@ -1128,6 +1478,7 @@ class ProductDetailPageView(DashboardShellContextMixin, BaseSiteView):
         ]:
             source_options = [option for option in comparison_options if option.source == source_key]
             best_source_option = source_options[0] if source_options else None
+            search_link = next((link for link in comparison_search_links if link.key == source_key), None)
             if best_source_option:
                 if best_source_option.match_type == "catalog_match":
                     note = f"Matched from related catalog row: {best_source_option.product_name}"
@@ -1138,6 +1489,8 @@ class ProductDetailPageView(DashboardShellContextMixin, BaseSiteView):
             else:
                 if source_key == "local":
                     note = "No active local merchant offer is attached to this product."
+                elif search_link:
+                    note = f"No matched {source_label} row is stored yet. Use the quick search link below to check the live marketplace."
                 else:
                     note = f"No comparable {source_label} row is currently attached or matched in the loaded catalog."
 
@@ -1153,6 +1506,7 @@ class ProductDetailPageView(DashboardShellContextMixin, BaseSiteView):
                     count=len(source_options),
                     option=best_source_option,
                     note=note,
+                    search_link=search_link,
                     is_best=bool(best_source_option and lowest_price is not None and best_source_option.price == lowest_price),
                     relative_delta_percent=relative_delta_percent,
                 )
@@ -1173,6 +1527,19 @@ class ProductDetailPageView(DashboardShellContextMixin, BaseSiteView):
                 amazon_product_snapshot = SimpleNamespace(**amazon_product_snapshot_data)
 
         live_retail_prices = RealTimePriceService.fetch_live_prices(product) if enable_live_product_page_enrichment else []
+        local_source_slot = next((slot for slot in source_slots if slot.key == "local" and slot.available and slot.option), None)
+        local_lock_option = local_source_slot.option if local_source_slot else None
+        deal_lock_product_id = int(local_lock_option.product_id) if local_lock_option else product.id
+        deal_lock_target_product = product if deal_lock_product_id == product.id else Product.objects.filter(id=deal_lock_product_id).first()
+        active_deal_lock = _active_product_deal_lock(
+            self.request.user if getattr(self.request.user, "is_authenticated", False) else None,
+            deal_lock_target_product or product,
+        )
+        can_use_deal_lock = bool(
+            getattr(self.request.user, "is_authenticated", False)
+            and not getattr(self.request.user, "is_staff", False)
+            and not getattr(self.request.user, "is_merchant", False)
+        )
 
         context["product"] = SimpleNamespace(
             id=product.id,
@@ -1208,10 +1575,31 @@ class ProductDetailPageView(DashboardShellContextMixin, BaseSiteView):
         context["source_slots"] = source_slots
         context["available_source_slots"] = available_source_slots
         context["missing_source_labels"] = missing_source_labels
+        context["comparison_search_links"] = comparison_search_links
         context["amazon_reviews"] = amazon_review_summary
         context["amazon_product_snapshot"] = amazon_product_snapshot
         context["live_retail_prices"] = live_retail_prices
         context["enable_live_product_page_enrichment"] = enable_live_product_page_enrichment
+        context["deal_lock_summary"] = SimpleNamespace(
+            online_price=_online_baseline_price(product),
+            online_source=_online_baseline_source(product),
+            local_price=float(local_lock_option.price) if local_lock_option else None,
+            local_store_name=local_lock_option.source_name if local_lock_option else None,
+            local_delivery_hours=int(local_lock_option.delivery_time_hours) if local_lock_option else None,
+            local_match_type=local_lock_option.match_type if local_lock_option else "",
+            local_match_note=local_lock_option.match_note if local_lock_option else "",
+            lock_target_product_id=deal_lock_product_id,
+            lock_target_product_name=local_lock_option.product_name if local_lock_option else product.name,
+            locked_price=float(active_deal_lock.locked_price) if active_deal_lock else None,
+            expiry_time=active_deal_lock.expiry_time.isoformat() if active_deal_lock else "",
+            time_remaining_seconds=active_deal_lock.time_remaining_seconds() if active_deal_lock else 0,
+            is_locked=bool(active_deal_lock),
+        )
+        context["deal_lock_api"] = SimpleNamespace(
+            lock_url=reverse("lock_deal", args=[deal_lock_product_id]),
+            status_url=reverse("check_lock_status", args=[deal_lock_product_id]),
+            enabled=can_use_deal_lock,
+        )
         return context
 
 
@@ -1406,7 +1794,7 @@ class BasketPageView(CartPageView):
         ) if optimization and optimization.get("best_option") else round(float(context.get("total", 0)), 2)
         current_total = round(float(context.get("total", 0)), 2)
         current_cart_savings = round(max(current_total - optimized_total, 0), 2)
-        basket_checkout_blocked = bool(context.get("has_external_items") and context.get("has_local_items"))
+        basket_checkout_blocked = False
 
         context.update(
             {
@@ -1488,7 +1876,7 @@ class CheckoutPageView(CustomerRequiredMixin, DashboardShellContextMixin, BaseSi
     template_name = "users/checkout.html"
     dashboard_section = "checkout"
     dashboard_title = "Checkout"
-    dashboard_intro = "Review your selected sources, choose the valid payment route, and create the order."
+    dashboard_intro = "Review your selected sources, choose a DealSphere payment route, and create the order."
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -1521,7 +1909,7 @@ class CheckoutPageView(CustomerRequiredMixin, DashboardShellContextMixin, BaseSi
 
     def post(self, request, *args, **kwargs):
         try:
-            order, external_links = CartOrderService.create_order_from_cart(
+            order, _ = CartOrderService.create_order_from_cart(
                 request.user,
                 delivery_address=request.POST.get("delivery_address", "").strip(),
                 payment_method=request.POST.get("payment_method", "").strip(),
@@ -1531,7 +1919,6 @@ class CheckoutPageView(CustomerRequiredMixin, DashboardShellContextMixin, BaseSi
             context.update(
                 {
                     "created_order": order,
-                    "external_checkout_links": external_links,
                     "checkout_items": [],
                     "checkout_total": 0,
                     "checkout_total_items": 0,
@@ -1548,7 +1935,7 @@ class OrderHistoryPageView(CustomerRequiredMixin, DashboardShellContextMixin, Ba
     template_name = "users/orders.html"
     dashboard_section = "orders"
     dashboard_title = "Orders"
-    dashboard_intro = "Review placed orders and any required external checkout links for online-source items."
+    dashboard_intro = "Review placed orders, delivery progress, and marketplace-priced items booked through DealSphere."
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -1715,10 +2102,9 @@ class DealLockPageView(CustomerRequiredMixin, DashboardShellContextMixin, BaseSi
     template_name = "users/deal_lock.html"
     dashboard_section = "deal_lock"
     dashboard_title = "Deal-Lock"
-    dashboard_intro = "Review price-match requests and initiate a deal-lock request for a selected product."
+    dashboard_intro = "Reserve a product at the current price for a limited time so you can compare options without losing the offer."
 
     def post(self, request, *args, **kwargs):
-        from apps.core.models import DealLock
         product_id = kwargs.get("product_id")
         if not product_id:
             messages.error(request, "Select a product before locking a deal.")
@@ -1731,9 +2117,10 @@ class DealLockPageView(CustomerRequiredMixin, DashboardShellContextMixin, BaseSi
         if action == "cancel":
             lock_id = request.POST.get("lock_id")
             try:
-                lock = DealLock.objects.get(id=lock_id, user=request.user, status="active")
+                lock = DealLock.objects.get(id=lock_id, user=request.user, is_active=True)
+                lock.is_active = False
                 lock.status = "cancelled"
-                lock.save(update_fields=["status", "updated_at"])
+                lock.save(update_fields=["is_active", "status", "updated_at"])
                 messages.success(request, "Deal-lock cancelled.")
             except DealLock.DoesNotExist:
                 messages.error(request, "Lock not found or already cancelled.")
@@ -1750,7 +2137,10 @@ class DealLockPageView(CustomerRequiredMixin, DashboardShellContextMixin, BaseSi
             return redirect("dashboard_deal_lock_product", product_id=product_id)
 
         # Expire any old locks for this user+offer
-        DealLock.objects.filter(user=request.user, offer=offer, status="active").update(status="expired")
+        DealLock.objects.filter(user=request.user, product=offer.product, is_active=True).update(
+            is_active=False,
+            status="expired",
+        )
 
         lock_hours = int(request.POST.get("lock_hours", 24))
         lock_hours = max(1, min(lock_hours, 72))
@@ -1758,8 +2148,11 @@ class DealLockPageView(CustomerRequiredMixin, DashboardShellContextMixin, BaseSi
 
         lock = DealLock.objects.create(
             user=request.user,
+            product=offer.product,
             offer=offer,
             locked_price=offer.price,
+            expiry_time=locked_until,
+            is_active=True,
             lock_duration_hours=lock_hours,
             locked_until=locked_until,
             status="active",
@@ -1798,12 +2191,54 @@ class DealLockPageView(CustomerRequiredMixin, DashboardShellContextMixin, BaseSi
         return redirect("dashboard_deal_lock_product", product_id=product_id)
 
     def get_context_data(self, **kwargs):
-        from apps.core.models import DealLock
         context = super().get_context_data(**kwargs)
         product_id = kwargs.get("product_id")
         product_card = None
         local_offers = []
         online_slots = []
+        lockable_products = []
+
+        lockable_queryset = (
+            Product.objects.filter(offers__is_active=True)
+            .select_related("category", "brand")
+            .prefetch_related("offers__merchant")
+            .annotate(
+                active_offer_count=Count("offers", filter=Q(offers__is_active=True), distinct=True),
+                lowest_local_price=Min("offers__price", filter=Q(offers__is_active=True)),
+            )
+            .order_by("lowest_local_price", "name")
+            .distinct()
+        )
+
+        for candidate_product in lockable_queryset[:48]:
+            candidate_card = _product_card(candidate_product)
+            best_online = _best_bookable_online_candidate(candidate_product)
+            if not candidate_card.best_local or not best_online:
+                continue
+
+            active_lock = _active_product_deal_lock(self.request.user, candidate_product)
+            savings = None
+            diff = round(candidate_card.best_local.price - best_online.price, 2)
+            if diff > 0:
+                savings = SimpleNamespace(amount=diff, cheaper="online")
+            elif diff < 0:
+                savings = SimpleNamespace(amount=abs(diff), cheaper="local")
+
+            lockable_products.append(
+                SimpleNamespace(
+                    id=candidate_product.id,
+                    name=candidate_card.name,
+                    image_url=candidate_card.image_url,
+                    category_name=candidate_card.category.name,
+                    best_local=candidate_card.best_local,
+                    best_online=best_online,
+                    savings=savings,
+                    active_offer_count=int(getattr(candidate_product, "active_offer_count", 0) or 0),
+                    active_lock=active_lock,
+                )
+            )
+            if len(lockable_products) >= 12:
+                break
 
         if product_id:
             details = ProductService.get_product_details(product_id, self.request.user)
@@ -1811,15 +2246,18 @@ class DealLockPageView(CustomerRequiredMixin, DashboardShellContextMixin, BaseSi
                 raise Http404("Product not found")
 
             product = details["product"]
-            baseline_price = _online_baseline_price(product)
-            baseline_source = _online_baseline_source(product)
+            online_slots = _bookable_online_candidates(product)
+            baseline_candidate = _best_bookable_online_candidate(product)
+            baseline_price = baseline_candidate.price if baseline_candidate else None
+            baseline_source = baseline_candidate.label if baseline_candidate else None
             product_card = _product_card(product)
-            pname = product.name or ""
 
             for offer in details["offers"]:
                 lock = DealLock.objects.filter(
-                    user=self.request.user, offer_id=offer.id,
-                    status="active", locked_until__gt=timezone.now(),
+                    user=self.request.user,
+                    product=product,
+                    is_active=True,
+                    expiry_time__gt=timezone.now(),
                 ).first()
                 local_offers.append(SimpleNamespace(
                     offer_id=offer.id,
@@ -1829,31 +2267,9 @@ class DealLockPageView(CustomerRequiredMixin, DashboardShellContextMixin, BaseSi
                     price=float(offer.price),
                     delivery_time_hours=offer.delivery_time_hours,
                     beats_online=(baseline_price is not None and float(offer.price) <= baseline_price),
-                    savings=round(baseline_price - float(offer.price), 2) if baseline_price and float(offer.price) < baseline_price else None,
+                    savings=round(float(offer.price) - baseline_price, 2) if baseline_price and float(offer.price) > baseline_price else None,
                     active_lock=lock,
                 ))
-
-            # Online comparison slots
-            for src, label, delivery, url_fn in [
-                ("amazon", "Amazon", "24h", lambda: product.amazon_url or f"https://www.amazon.in/s?k={pname.replace(' ', '+')}"),
-                ("flipkart", "Flipkart", "48h", lambda: product.flipkart_url or f"https://www.flipkart.com/search?q={pname.replace(' ', '+')}"),
-                ("myntra", "Myntra", "36h", lambda: product.myntra_url or f"https://www.myntra.com/{pname.replace(' ', '-')}"),
-            ]:
-                price = getattr(product, f"{src}_price", None)
-                online_slots.append(SimpleNamespace(
-                    source=src,
-                    label=label,
-                    price=float(price) if price is not None else None,
-                    delivery=delivery,
-                    url=url_fn(),
-                    is_cheapest=False,
-                ))
-
-            # Mark cheapest online
-            priced = [s for s in online_slots if s.price is not None]
-            if priced:
-                cheapest = min(priced, key=lambda s: s.price)
-                cheapest.is_cheapest = True
 
             context["selected_product"] = product_card
             context["online_baseline_price"] = baseline_price
@@ -1863,8 +2279,9 @@ class DealLockPageView(CustomerRequiredMixin, DashboardShellContextMixin, BaseSi
         # Active locks across all products for this user
         all_active_locks = list(
             DealLock.objects.filter(
-                user=self.request.user, status="active",
-                locked_until__gt=timezone.now(),
+                user=self.request.user,
+                is_active=True,
+                expiry_time__gt=timezone.now(),
             ).select_related("offer__product", "offer__merchant").order_by("locked_until")[:10]
         )
 
@@ -1875,14 +2292,170 @@ class DealLockPageView(CustomerRequiredMixin, DashboardShellContextMixin, BaseSi
         context.update({
             "local_offers": local_offers,
             "selected_product": product_card,
+            "lockable_products": lockable_products,
             "all_active_locks": all_active_locks,
             "deal_lock_requests": price_match_requests,
+            "deal_lock_highlights": [
+                SimpleNamespace(
+                    title="Locks the current price",
+                    description="Reserve the current local-store price for a limited time so the amount does not change while you decide.",
+                ),
+                SimpleNamespace(
+                    title="Prevents short-term price changes",
+                    description="Protects you from fast offer updates and gives you time to compare online and offline choices.",
+                ),
+                SimpleNamespace(
+                    title="Works with price-match requests",
+                    description="If the local price is above the best online price, DealSphere can also create a price-match request for the merchant.",
+                ),
+            ],
+            "deal_lock_need_points": [
+                "Online prices can change quickly during comparison.",
+                "Users often need a little time before making the final purchase.",
+                "A reserved price helps avoid missing a genuinely good offer.",
+            ],
+            "deal_lock_steps": [
+                "Find a product with a good local offer.",
+                "Click Lock Deal and choose the lock duration.",
+                "DealSphere saves the current price until the timer expires.",
+                "Buy before the lock ends and keep the same reserved price.",
+            ],
+            "deal_lock_viva_answer": "Deal-Lock allows users to reserve a product at a fixed price for a limited time to avoid price changes.",
+            "deal_lock_example": "It works like a temporary price hold in a cart, giving the user time to compare before checkout.",
             "lock_duration_choices": [
                 (1, "1 hour"), (6, "6 hours"), (12, "12 hours"),
                 (24, "24 hours"), (48, "48 hours"), (72, "72 hours"),
             ],
         })
         return context
+
+
+class DealLockAjaxView(LoginRequiredMixin, View):
+    """
+    POST /dashboard/deal-lock-ajax/<product_id>/
+    Creates a new 30-minute Deal-Lock for the cheapest active local offer on the
+    given product. If the user already has a valid lock on that offer, the
+    existing lock details are returned instead of creating a duplicate.
+    Returns JSON: { success, locked_price, expiry_time, time_remaining_seconds, already_locked }
+    """
+
+    def post(self, request, product_id):
+        # Find the cheapest active local offer for this product
+        offer = (
+            Offer.objects.filter(product_id=product_id, is_active=True)
+            .order_by("price")
+            .first()
+        )
+        if not offer:
+            return JsonResponse(
+                {"success": False, "error": "No local offer found for this product."},
+                status=404,
+            )
+
+        # Return existing active lock rather than creating a duplicate
+        existing = (
+            DealLock.objects.filter(
+                user=request.user,
+                offer=offer,
+                status="active",
+                locked_until__gt=timezone.now(),
+            )
+            .first()
+        )
+        if existing:
+            remaining = int((existing.locked_until - timezone.now()).total_seconds())
+            return JsonResponse(
+                {
+                    "success": True,
+                    "locked_price": float(existing.locked_price),
+                    "expiry_time": existing.locked_until.isoformat(),
+                    "time_remaining_seconds": remaining,
+                    "already_locked": True,
+                }
+            )
+
+        # Expire any stale active locks for this user+offer first
+        DealLock.objects.filter(
+            user=request.user, offer=offer, status="active"
+        ).update(status="expired")
+
+        # Create a 30-minute lock
+        locked_until = timezone.now() + timedelta(minutes=30)
+        lock = DealLock.objects.create(
+            user=request.user,
+            offer=offer,
+            locked_price=offer.price,
+            lock_duration_hours=1,   # nearest whole hour; actual expiry is locked_until
+            locked_until=locked_until,
+            status="active",
+        )
+
+        # Record user activity
+        UserActivity.objects.create(
+            user=request.user,
+            activity_type="deal_lock_created",
+            product=offer.product,
+            merchant=offer.merchant,
+            metadata={
+                "lock_id": lock.id,
+                "locked_price": float(lock.locked_price),
+                "hours": 0.5,
+            },
+        )
+
+        return JsonResponse(
+            {
+                "success": True,
+                "locked_price": float(lock.locked_price),
+                "expiry_time": lock.locked_until.isoformat(),
+                "time_remaining_seconds": 1800,
+                "already_locked": False,
+            },
+            status=201,
+        )
+
+
+class DealLockStatusAjaxView(LoginRequiredMixin, View):
+    """
+    GET /dashboard/deal-lock-status/<product_id>/
+    Returns the current lock status for the logged-in user on the given product.
+    If an active lock has silently expired, it is marked expired before responding.
+    Returns JSON: { locked, locked_price?, expiry_time?, time_remaining_seconds? }
+    """
+
+    def get(self, request, product_id):
+        # Auto-expire any locks whose timer has run out
+        DealLock.objects.filter(
+            user=request.user,
+            offer__product_id=product_id,
+            status="active",
+            locked_until__lte=timezone.now(),
+        ).update(status="expired")
+
+        # Look for a currently valid lock
+        lock = (
+            DealLock.objects.filter(
+                user=request.user,
+                offer__product_id=product_id,
+                status="active",
+                locked_until__gt=timezone.now(),
+            )
+            .order_by("-created_at")
+            .first()
+        )
+
+        if lock:
+            remaining = int((lock.locked_until - timezone.now()).total_seconds())
+            return JsonResponse(
+                {
+                    "locked": True,
+                    "locked_price": float(lock.locked_price),
+                    "expiry_time": lock.locked_until.isoformat(),
+                    "time_remaining_seconds": remaining,
+                }
+            )
+
+        return JsonResponse({"locked": False})
 
 
 class MerchantDashboardShellContextMixin:
@@ -3003,7 +3576,11 @@ class AdminMerchantsPageView(StaffRequiredMixin, AdminDashboardShellContextMixin
             "verification": self.request.GET.get("verification", "all").strip(),
             "status": self.request.GET.get("status", "all").strip(),
         }
-        queryset = Merchant.objects.select_related("user").annotate(product_count=Count("offers")).order_by("-created_at")
+        queryset = (
+            Merchant.objects.select_related("user")
+            .annotate(product_count=Count("offers__product", distinct=True))
+            .order_by("-created_at")
+        )
         if filters["q"]:
             queryset = queryset.filter(
                 Q(shop_name__icontains=filters["q"])
@@ -3056,10 +3633,13 @@ class AdminProductsPageView(StaffRequiredMixin, AdminDashboardShellContextMixin,
             "description": product.description or "",
             "amazon_price": product.amazon_price or "",
             "flipkart_price": product.flipkart_price or "",
+            "myntra_price": product.myntra_price or "",
             "amazon_rating": product.amazon_rating or "",
             "flipkart_rating": product.flipkart_rating or "",
+            "myntra_rating": product.myntra_rating or "",
             "amazon_url": product.amazon_url or "",
             "flipkart_url": product.flipkart_url or "",
+            "myntra_url": product.myntra_url or "",
             "image_url": product.image_url or "",
         }
 
@@ -3098,10 +3678,13 @@ class AdminProductsPageView(StaffRequiredMixin, AdminDashboardShellContextMixin,
                 "description": request.POST.get("description", "").strip(),
                 "amazon_price": request.POST.get("amazon_price", "").strip(),
                 "flipkart_price": request.POST.get("flipkart_price", "").strip(),
+                "myntra_price": request.POST.get("myntra_price", "").strip(),
                 "amazon_rating": request.POST.get("amazon_rating", "").strip(),
                 "flipkart_rating": request.POST.get("flipkart_rating", "").strip(),
+                "myntra_rating": request.POST.get("myntra_rating", "").strip(),
                 "amazon_url": request.POST.get("amazon_url", "").strip(),
                 "flipkart_url": request.POST.get("flipkart_url", "").strip(),
+                "myntra_url": request.POST.get("myntra_url", "").strip(),
                 "image_url": request.POST.get("image_url", "").strip(),
             }
             self._editing_product_form_values = form_values
@@ -3127,6 +3710,7 @@ class AdminProductsPageView(StaffRequiredMixin, AdminDashboardShellContextMixin,
 
             amazon_price = validate_price(form_values["amazon_price"]) if form_values["amazon_price"] else None
             flipkart_price = validate_price(form_values["flipkart_price"]) if form_values["flipkart_price"] else None
+            myntra_price = validate_price(form_values["myntra_price"]) if form_values["myntra_price"] else None
 
             amazon_rating = None
             if form_values["amazon_rating"]:
@@ -3138,6 +3722,11 @@ class AdminProductsPageView(StaffRequiredMixin, AdminDashboardShellContextMixin,
                 flipkart_rating = float(form_values["flipkart_rating"])
                 if flipkart_rating < 0 or flipkart_rating > 5:
                     raise ValidationError("Flipkart rating must stay between 0 and 5.")
+            myntra_rating = None
+            if form_values["myntra_rating"]:
+                myntra_rating = float(form_values["myntra_rating"])
+                if myntra_rating < 0 or myntra_rating > 5:
+                    raise ValidationError("Myntra rating must stay between 0 and 5.")
 
             product.name = form_values["name"]
             product.barcode = form_values["barcode"] or None
@@ -3146,10 +3735,13 @@ class AdminProductsPageView(StaffRequiredMixin, AdminDashboardShellContextMixin,
             product.description = form_values["description"] or None
             product.amazon_price = amazon_price
             product.flipkart_price = flipkart_price
+            product.myntra_price = myntra_price
             product.amazon_rating = amazon_rating
             product.flipkart_rating = flipkart_rating
+            product.myntra_rating = myntra_rating
             product.amazon_url = form_values["amazon_url"] or None
             product.flipkart_url = form_values["flipkart_url"] or None
+            product.myntra_url = form_values["myntra_url"] or None
             product.image_url = form_values["image_url"] or None
             product.save()
 
@@ -3343,6 +3935,8 @@ class AdminDataPageView(StaffRequiredMixin, AdminDashboardShellContextMixin, Bas
             {
                 "dataset_entries": _dataset_directory_entries(),
                 "tracked_dataset_paths": data_paths,
+                "external_api_connections": _external_api_connection_entries(),
+                "admin_api_routes": _admin_api_route_entries(),
                 "catalog_summary": {
                     "products": Product.objects.count(),
                     "offers": Offer.objects.filter(is_active=True).count(),

@@ -187,21 +187,47 @@ class AIService:
         Returns predictions with confidence scores
         """
         try:
-            predictions = ai_integration.predict_price_trends(product_ids, days_ahead)
+            from .ai_services import RealAIService
+
+            predictions = {}
+            for product_id in product_ids:
+                prediction = RealAIService.predict_price(int(product_id), int(days_ahead))
+                if not prediction:
+                    continue
+                predictions[product_id] = prediction
             
             # Format predictions for API response
             formatted_predictions = {}
             for product_id, prediction in predictions.items():
+                current_price = float(prediction.get('current_price') or 0)
+                predicted_price = current_price
+                prediction_points = prediction.get('predictions') or []
+                if prediction_points:
+                    predicted_price = float(prediction_points[0])
+
+                trend = str(prediction.get('trend') or 'flat')
+                if trend == 'down':
+                    recommendation = 'wait_for_drop'
+                elif trend == 'up':
+                    recommendation = 'buy_now'
+                else:
+                    recommendation = 'monitor_prices'
+
+                confidence_level = str(prediction.get('confidence_level') or '').lower()
+                confidence = prediction.get('confidence_score')
+                if confidence is None:
+                    confidence = 0.85 if confidence_level == 'high' else 0.65 if confidence_level == 'medium' else 0.4
+
                 formatted_predictions[product_id] = {
                     'product_id': product_id,
-                    'current_price': prediction['current_price'],
-                    'predicted_price': prediction['predicted_price'],
-                    'trend': prediction['trend'],
-                    'confidence': prediction['confidence'],
-                    'days_ahead': prediction['days_ahead'],
-                    'recommendation': prediction['recommendation'],
+                    'current_price': current_price,
+                    'predicted_price': predicted_price,
+                    'trend': trend,
+                    'confidence': float(confidence),
+                    'days_ahead': int(days_ahead),
+                    'recommendation': prediction.get('recommendation') or recommendation,
                     'potential_savings': prediction.get('potential_savings', 0),
-                    'best_buy_date': prediction.get('best_buy_date'),
+                    'best_buy_date': (prediction.get('best_day_to_buy') or {}).get('date'),
                     'price_drop_probability': prediction.get('price_drop_probability', 0)
                 }
             

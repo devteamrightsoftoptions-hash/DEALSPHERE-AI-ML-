@@ -71,7 +71,7 @@
                         <tr>
                             <td>
                                 <div class="fw-bold">{{ item.product.name }}</div>
-                                <div class="small text-secondary">Req: {{ item.requested_price }} · Comp: {{ item.competitor_price|default:"-" }}</div>
+                                <div class="small text-secondary">Req: {{ item.requested_price }} &middot; Comp: {{ item.competitor_price|default:"-" }}</div>
                             </td>
                             <td>{{ item.user.email }}</td>
                             <td>{{ item.merchant.shop_name }}</td>
@@ -116,7 +116,7 @@
                         <tr>
                             <td>
                                 <div class="fw-bold">{{ offer.product.name }}</div>
-                                <div class="small text-secondary">Price {{ offer.price }} · Delivery {{ offer.delivery_time_hours }}h</div>
+                                <div class="small text-secondary">Price {{ offer.price }} &middot; Delivery {{ offer.delivery_time_hours }}h</div>
                             </td>
                             <td>{{ offer.merchant.shop_name }}</td>
                             <td>

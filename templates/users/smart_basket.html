@@ -1,73 +1,621 @@
 {% extends 'users/dashboard_layout.html' %}
+{% load static %}
 
-{% block title %}Smart Basket - DealSphere{% endblock %}
+{% block title %}Smart Basket Optimizer - DealSphere{% endblock %}
 
 {% block extra_css %}
 {{ block.super }}
 <style>
-    .basket-grid {
+    .basket-shell {
         display: grid;
-        grid-template-columns: 0.9fr 1.1fr;
         gap: 1.5rem;
     }
 
-    .basket-card,
-    .plan-card {
-        background: #ffffff;
-        border-radius: 1.5rem;
-        border: 1px solid rgba(15, 23, 42, 0.06);
-        box-shadow: var(--shadow-sm);
+    .basket-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.7fr) minmax(320px, 0.9fr);
+        gap: 1.5rem;
+        align-items: start;
     }
 
-    .basket-card {
-        padding: 1.5rem;
-        min-width: 0;
+    .optimizer-card,
+    .results-shell,
+    .result-card,
+    .summary-card,
+    .tracked-cart-card,
+    .suggestions-card {
+        border-radius: 1.6rem;
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        background:
+            radial-gradient(circle at top right, rgba(96, 165, 250, 0.08), transparent 32%),
+            linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+        box-shadow: 0 24px 48px -34px rgba(15, 23, 42, 0.22);
+    }
+
+    .optimizer-card,
+    .tracked-cart-card,
+    .summary-card,
+    .suggestions-card,
+    .results-shell {
+        padding: 1.45rem;
+    }
+
+    .panel-kicker {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        font-size: 0.74rem;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        font-weight: 800;
+        color: #6366f1;
+        margin-bottom: 0.8rem;
+    }
+
+    .optimizer-card h2,
+    .results-shell h2,
+    .summary-card h3,
+    .tracked-cart-card h3,
+    .suggestions-card h3 {
+        margin-bottom: 0.45rem;
+        color: #0f172a;
+        font-weight: 800;
+    }
+
+    .optimizer-subtitle,
+    .tracked-cart-copy,
+    .summary-copy,
+    .suggestions-copy {
+        color: #64748b;
+        margin-bottom: 0;
+    }
+
+    .budget-bar {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 1rem;
+        align-items: end;
+        margin: 1.4rem 0 1.1rem;
+        padding: 1rem;
+        border-radius: 1.25rem;
+        background: rgba(248, 250, 252, 0.9);
+        border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+
+    .budget-input-wrap label,
+    .basket-item-field label {
+        display: block;
+        font-size: 0.78rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: #475569;
+        margin-bottom: 0.4rem;
+        overflow-wrap: normal;
+        word-break: normal;
+    }
+
+    .budget-input-wrap input,
+    .basket-item-field input,
+    .basket-item-field select {
+        width: 100%;
+        border-radius: 1rem;
+        border: 1px solid rgba(148, 163, 184, 0.28);
+        background: #ffffff;
+        padding: 0.85rem 1rem;
+        color: #0f172a;
+        font-weight: 600;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+    }
+
+    .budget-input-wrap input:focus,
+    .basket-item-field input:focus,
+    .basket-item-field select:focus {
+        outline: none;
+        border-color: rgba(59, 130, 246, 0.5);
+        box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.12);
+    }
+
+    .budget-helper {
+        color: #64748b;
+        font-size: 0.92rem;
+        margin: 0;
+    }
+
+    .basket-row-list {
+        display: grid;
+        gap: 1rem;
+    }
+
+    .basket-item-row {
+        padding: 1rem;
+        border-radius: 1.25rem;
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        background: rgba(255, 255, 255, 0.94);
+        transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+    }
+
+    .basket-item-row:hover {
+        border-color: rgba(59, 130, 246, 0.25);
+        box-shadow: 0 16px 30px -26px rgba(15, 23, 42, 0.35);
+    }
+
+    .basket-item-grid {
+        display: grid;
+        grid-template-columns: minmax(220px, 2.2fr) repeat(3, minmax(140px, 1fr));
+        gap: 0.9rem;
+        align-items: end;
+    }
+
+    .row-actions {
+        grid-column: 1 / -1;
+        display: flex;
+        flex-direction: row;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: 0.55rem;
+    }
+
+    .basket-action-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.45rem;
+        min-height: 44px;
+        border-radius: 999px;
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        background: #ffffff;
+        color: #1e293b;
+        padding: 0.78rem 1rem;
+        font-weight: 800;
+        transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+    }
+
+    .basket-action-btn:hover {
+        transform: translateY(-1px);
+        border-color: rgba(37, 99, 235, 0.28);
+        box-shadow: 0 16px 28px -24px rgba(15, 23, 42, 0.35);
+    }
+
+    .basket-action-btn--primary {
+        background: linear-gradient(135deg, #16a34a, #0ea5e9);
+        border-color: transparent;
+        color: #ffffff;
+        box-shadow: 0 18px 34px -24px rgba(14, 165, 233, 0.7);
+    }
+
+    .basket-action-btn--danger {
+        color: #b91c1c;
+        background: rgba(254, 242, 242, 0.96);
+        border-color: rgba(248, 113, 113, 0.24);
+    }
+
+    .basket-action-btn[disabled] {
+        opacity: 0.65;
+        cursor: not-allowed;
+        transform: none;
+        box-shadow: none;
+    }
+
+    .item-save-state {
+        margin-top: 0.75rem;
+        font-size: 0.88rem;
+        color: #64748b;
+        min-height: 1.2rem;
+    }
+
+    .item-save-state.is-success {
+        color: #15803d;
+    }
+
+    .item-save-state.is-error {
+        color: #b91c1c;
+    }
+
+    .panel-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        margin-top: 1.25rem;
+    }
+
+    .helper-note,
+    .empty-state-note {
+        margin-top: 1rem;
+        padding: 0.95rem 1rem;
+        border-radius: 1.1rem;
+        font-size: 0.95rem;
+        color: #0f766e;
+        background: rgba(236, 253, 245, 0.95);
+        border: 1px solid rgba(16, 185, 129, 0.24);
+    }
+
+    .empty-state-note {
+        color: #475569;
+        background: rgba(248, 250, 252, 0.95);
+        border-color: rgba(148, 163, 184, 0.2);
+    }
+
+    .tracked-cart-card,
+    .summary-card,
+    .suggestions-card {
+        display: grid;
+        gap: 1rem;
+    }
+
+    .tracked-cart-stack {
+        display: grid;
+        gap: 0.85rem;
+    }
+
+    .tracked-cart-item {
+        padding: 0.95rem 1rem;
+        border-radius: 1.15rem;
+        background: rgba(255, 255, 255, 0.9);
+        border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+
+    .tracked-cart-meta,
+    .result-meta,
+    .result-subcopy {
+        color: #64748b;
+        font-size: 0.92rem;
     }
 
     .summary-grid {
         display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 1rem;
-        margin-bottom: 1.5rem;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.85rem;
     }
 
-    .summary-card {
+    .summary-metric {
         padding: 1rem;
-        border-radius: 1rem;
-        background: #f8fafc;
+        border-radius: 1.15rem;
+        background: rgba(255, 255, 255, 0.92);
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        min-width: 0;
     }
 
-    .list-row {
+    .summary-metric-label {
+        display: block;
+        margin-bottom: 0.22rem;
+        font-size: 0.75rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: #64748b;
+    }
+
+    .summary-metric-value {
+        display: block;
+        font-size: 1.18rem;
+        font-weight: 800;
+        color: #0f172a;
+    }
+
+    .budget-status-bar {
+        border-radius: 999px;
+        background: rgba(226, 232, 240, 0.9);
+        overflow: hidden;
+        height: 14px;
+    }
+
+    .budget-status-fill {
+        height: 100%;
+        width: 0;
+        border-radius: inherit;
+        background: linear-gradient(90deg, #22c55e, #16a34a);
+        transition: width 0.35s ease, background 0.25s ease;
+    }
+
+    .budget-status-fill.is-over {
+        background: linear-gradient(90deg, #ef4444, #dc2626);
+    }
+
+    .results-shell {
+        display: none;
+        gap: 1.25rem;
+    }
+
+    .results-shell.is-visible {
+        display: grid;
+    }
+
+    .results-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1rem;
+    }
+
+    .result-card {
+        padding: 1.2rem;
+        opacity: 0;
+        transform: translateY(16px);
+        animation: basketFadeIn 0.45s ease forwards;
+        animation-delay: var(--delay, 0ms);
+    }
+
+    .result-card--over {
+        border-color: rgba(239, 68, 68, 0.32);
+        box-shadow: 0 24px 42px -34px rgba(185, 28, 28, 0.28);
+    }
+
+    .result-header {
         display: flex;
         justify-content: space-between;
-        gap: 1rem;
-        padding: 0.9rem 0;
-        border-bottom: 1px solid #eef2f7;
-        flex-wrap: wrap;
+        gap: 0.9rem;
         align-items: flex-start;
-    }
-
-    .list-row > * {
-        min-width: 0;
-        flex: 1 1 220px;
-    }
-
-    .list-row:last-child {
-        border-bottom: 0;
-        padding-bottom: 0;
-    }
-
-    .merchant-group {
-        padding: 1rem 1.1rem;
-        border-radius: 1rem;
-        background: #f8fafc;
         margin-bottom: 1rem;
     }
 
-    @media (max-width: 991px) {
+    .category-badge,
+    .recommendation-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        border-radius: 999px;
+        padding: 0.4rem 0.7rem;
+        font-size: 0.8rem;
+        font-weight: 800;
+    }
+
+    .category-badge {
+        color: #0f172a;
+        background: rgba(226, 232, 240, 0.9);
+    }
+
+    .category-badge.electronics {
+        color: #1d4ed8;
+        background: rgba(219, 234, 254, 0.98);
+    }
+
+    .category-badge.groceries {
+        color: #15803d;
+        background: rgba(220, 252, 231, 0.98);
+    }
+
+    .category-badge.stationery {
+        color: #a16207;
+        background: rgba(254, 249, 195, 0.98);
+    }
+
+    .category-badge.apparel {
+        color: #be185d;
+        background: rgba(252, 231, 243, 0.98);
+    }
+
+    .recommendation-badge.online {
+        color: #1d4ed8;
+        background: rgba(219, 234, 254, 0.98);
+    }
+
+    .recommendation-badge.local {
+        color: #15803d;
+        background: rgba(220, 252, 231, 0.98);
+    }
+
+    .result-pricing {
+        display: grid;
+        gap: 0.25rem;
+        margin-bottom: 0.95rem;
+    }
+
+    .result-price {
+        font-size: 1.45rem;
+        font-weight: 800;
+        color: #0f172a;
+    }
+
+    .result-meta-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.8rem;
+        margin-bottom: 1rem;
+    }
+
+    .result-meta-box {
+        padding: 0.85rem;
+        border-radius: 1rem;
+        background: rgba(248, 250, 252, 0.92);
+        border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+
+    .result-score-label {
+        display: flex;
+        justify-content: space-between;
+        gap: 0.6rem;
+        font-size: 0.92rem;
+        font-weight: 700;
+        color: #334155;
+        margin-bottom: 0.45rem;
+    }
+
+    .score-track {
+        width: 100%;
+        height: 12px;
+        border-radius: 999px;
+        background: rgba(226, 232, 240, 0.95);
+        overflow: hidden;
+    }
+
+    .score-fill {
+        height: 100%;
+        width: 0;
+        border-radius: inherit;
+        background: linear-gradient(90deg, #ef4444, #f97316);
+        transition: width 0.35s ease;
+    }
+
+    .score-fill.is-medium {
+        background: linear-gradient(90deg, #f59e0b, #f97316);
+    }
+
+    .score-fill.is-high {
+        background: linear-gradient(90deg, #22c55e, #16a34a);
+    }
+
+    .result-footer {
+        display: flex;
+        justify-content: space-between;
+        gap: 0.75rem;
+        align-items: center;
+        margin-top: 1rem;
+        padding-top: 1rem;
+        border-top: 1px solid rgba(226, 232, 240, 0.95);
+    }
+
+    .savings-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.45rem 0.7rem;
+        border-radius: 999px;
+        background: rgba(236, 253, 245, 0.96);
+        color: #15803d;
+        font-weight: 800;
+        font-size: 0.84rem;
+    }
+
+    .summary-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1.2fr) minmax(260px, 0.8fr);
+        gap: 1rem;
+        align-items: stretch;
+    }
+
+    .chart-shell {
+        border-radius: 1.2rem;
+        background: rgba(255, 255, 255, 0.92);
+        border: 1px solid rgba(148, 163, 184, 0.16);
+        padding: 1rem;
+        min-height: 280px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .suggestions-list {
+        display: grid;
+        gap: 0.85rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .suggestions-list li {
+        display: flex;
+        gap: 0.7rem;
+        align-items: flex-start;
+        padding: 0.95rem 1rem;
+        border-radius: 1rem;
+        background: rgba(255, 255, 255, 0.92);
+        border: 1px solid rgba(148, 163, 184, 0.16);
+        color: #334155;
+    }
+
+    .suggestions-list li i {
+        color: #2563eb;
+        margin-top: 0.15rem;
+    }
+
+    .loading-overlay {
+        display: none;
+        align-items: center;
+        gap: 0.8rem;
+        margin-top: 1rem;
+        color: #475569;
+        font-weight: 700;
+    }
+
+    .loading-overlay.is-visible {
+        display: inline-flex;
+    }
+
+    .spinner-dot {
+        width: 14px;
+        height: 14px;
+        border-radius: 999px;
+        background: linear-gradient(135deg, #2563eb, #16a34a);
+        animation: basketPulse 1s ease-in-out infinite;
+    }
+
+    .field-error {
+        margin-top: 0.85rem;
+        padding: 0.95rem 1rem;
+        border-radius: 1rem;
+        color: #b91c1c;
+        background: rgba(254, 242, 242, 0.95);
+        border: 1px solid rgba(248, 113, 113, 0.28);
+        display: none;
+    }
+
+    .field-error.is-visible {
+        display: block;
+    }
+
+    .lock-link {
+        text-decoration: none;
+    }
+
+    @keyframes basketFadeIn {
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    @keyframes basketPulse {
+        0%,
+        100% {
+            transform: scale(0.82);
+            opacity: 0.7;
+        }
+
+        50% {
+            transform: scale(1);
+            opacity: 1;
+        }
+    }
+
+    @media (max-width: 1200px) {
         .basket-grid,
+        .summary-layout {
+            grid-template-columns: 1fr;
+        }
+
+        .results-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    @media (max-width: 1200px) {
+        .basket-item-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .row-actions {
+            grid-column: 1 / -1;
+            justify-content: flex-end;
+        }
+    }
+
+    @media (max-width: 640px) {
+        .budget-bar,
+        .basket-item-grid,
+        .result-meta-grid,
         .summary-grid {
             grid-template-columns: 1fr;
+        }
+
+        .panel-toolbar,
+        .result-footer,
+        .result-header {
+            flex-direction: column;
+            align-items: stretch;
+        }
+
+        .row-actions .basket-action-btn {
+            width: 100%;
         }
     }
 </style>
@@ -75,145 +623,674 @@
 
 {% block dashboard_actions %}
 <a href="{% url 'dashboard_results' %}" class="btn-premium btn-premium-secondary">
-    <i class="fas fa-magnifying-glass"></i>Continue Shopping
+    <i class="fas fa-magnifying-glass"></i> Search Products
 </a>
-{% if items and not basket_checkout_blocked %}
+{% if items %}
 <a href="{% url 'dashboard_checkout' %}" class="btn-premium btn-premium-primary">
-    <i class="fas fa-credit-card"></i>Checkout
+    <i class="fas fa-credit-card"></i> Checkout Current Cart
 </a>
-{% elif items %}
-<span class="btn-premium btn-premium-secondary opacity-75">
-    <i class="fas fa-shuffle"></i>Split Cart Before Checkout
-</span>
 {% endif %}
 {% endblock %}
 
 {% block dashboard_content %}
-{% if items %}
-<section class="summary-grid">
-    <div class="summary-card">
-        <div class="small text-secondary">Tracked Items</div>
-        <div class="h4 fw-bold mb-0">{{ total_items }}</div>
-    </div>
-    <div class="summary-card">
-        <div class="small text-secondary">Current Total</div>
-        <div class="h4 fw-bold mb-0">Rs.{{ total }}</div>
-    </div>
-    <div class="summary-card">
-        <div class="small text-secondary">Optimized Total</div>
-        <div class="h4 fw-bold mb-0">Rs.{{ optimized_total }}</div>
-    </div>
-    <div class="summary-card">
-        <div class="small text-secondary">Potential Extra Savings</div>
-        <div class="h4 fw-bold text-success mb-0">Rs.{{ current_cart_savings|default:0 }}</div>
-    </div>
-</section>
+{{ basket_rows|json_script:"smart-basket-rows-data" }}
+{{ latest_basket_results|json_script:"smart-basket-latest-results" }}
 
-<section class="basket-grid">
-    <article class="basket-card">
-        <h4 class="fw-bold mb-3">Tracked Cart Items</h4>
-        {% for item in items %}
-        <div class="list-row">
-            <div>
-                <div class="fw-semibold">{{ item.product.name }}</div>
-                <div class="small text-secondary">{{ item.source_name }} | {{ item.source|title }} | Qty {{ item.quantity }}</div>
-                <div class="small text-secondary">Delivery {{ item.delivery_time_hours }} hour(s)</div>
-            </div>
-            <div class="text-end">
-                <div class="fw-semibold">Rs.{{ item.total_price }}</div>
-                <div class="small text-secondary">Unit Rs.{{ item.unit_price }}</div>
-            </div>
-        </div>
-        <div class="d-flex flex-wrap gap-2 mt-2 mb-3">
-            <form method="post" action="{% url 'dashboard_cart_update' item.product.id %}" class="d-flex gap-2">
-                {% csrf_token %}
-                <input type="number" min="1" name="quantity" value="{{ item.quantity }}" class="form-control form-control-sm" style="max-width: 88px;">
-                <button type="submit" class="btn-premium btn-premium-secondary btn-sm">Update</button>
-            </form>
-            <form method="post" action="{% url 'dashboard_cart_remove' item.product.id %}">
-                {% csrf_token %}
-                <button type="submit" class="btn-premium btn-premium-secondary btn-sm">Remove</button>
-            </form>
-            {% if item.external_url %}
-            <a href="{{ item.external_url }}" target="_blank" rel="noopener" class="btn-premium btn-premium-secondary btn-sm">Source Link</a>
-            {% endif %}
-        </div>
-        {% endfor %}
-    </article>
+<datalist id="basket-product-suggestions">
+    {% for suggestion in product_suggestions %}
+    <option value="{{ suggestion }}"></option>
+    {% endfor %}
+</datalist>
 
-    <section class="basket-card">
-        <h4 class="fw-bold mb-3">Optimized Split Strategy</h4>
-        {% if has_external_items and has_local_items %}
-        <div class="alert alert-warning">
-            Mixed local-store and online-source items are in the same cart. Split them before checkout because local orders and external redirects use different payment routes.
-        </div>
-        {% endif %}
-        {% if optimization.best_option %}
-        <div class="small text-secondary mb-3">
-            Current cart total: <strong>Rs.{{ total }}</strong><br>
-            Optimized latest-source total: <strong>Rs.{{ optimization.best_option.total_cost }}</strong><br>
-            Baseline online-only total: <strong>Rs.{{ optimization.baseline_cost }}</strong>
-        </div>
-        {% for recommendation in optimization.recommendations %}
-        <div class="small text-primary fw-semibold mb-2">{{ recommendation }}</div>
-        {% endfor %}
-        {% if current_cart_savings > 0 %}
-        <div class="alert alert-success mt-3 mb-0">
-            Switching the cart to the current best-priced sources can save up to <strong>Rs.{{ current_cart_savings }}</strong>.
-        </div>
-        {% endif %}
+<div class="basket-shell">
+    <div class="basket-grid">
+        <section class="optimizer-card" aria-labelledby="basket-optimizer-title">
+            <div class="panel-kicker"><i class="fas fa-sliders"></i> Basket Input Panel</div>
+            <h2 id="basket-optimizer-title">Build your split-purchase basket</h2>
+            <p class="optimizer-subtitle">
+                Add multiple products, assign categories, set an overall budget, and let the weighted scorer decide
+                which items should be bought online or locally.
+            </p>
 
-        <div class="mt-4">
-            {% for group in optimized_groups %}
-            <div class="merchant-group">
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                    <strong>{{ group.merchant }}</strong>
-                    <span class="fw-bold">Rs.{{ group.total }}</span>
+            <div class="budget-bar">
+                <div class="budget-input-wrap">
+                    <label for="totalBudgetInput">Overall basket budget</label>
+                    <input id="totalBudgetInput" type="number" min="0" step="0.01" value="{{ last_budget }}" placeholder="5000">
                 </div>
-                {% for item in group.items %}
-                <div class="list-row">
-                    <div>
-                        <div class="fw-semibold">{{ item.product_name }}</div>
-                        <div class="small text-secondary">Qty {{ item.quantity }} | {{ item.source|title }}</div>
+                <p class="budget-helper mb-0">
+                    Weighted score: Price 40% · Proximity 25% · Speed 20% · Reliability 15%
+                </p>
+            </div>
+
+            {% if prefilled_from_cart_count %}
+            <div class="helper-note">
+                {{ prefilled_from_cart_count }} item{{ prefilled_from_cart_count|pluralize }} from your tracked cart
+                {% if prefilled_from_cart_count == 1 %}was{% else %}were{% endif %} copied into the optimizer so you can score them here.
+            </div>
+            {% endif %}
+
+            <div class="basket-row-list" id="basketRows"></div>
+            <div class="field-error" id="basketError"></div>
+
+            <div class="panel-toolbar">
+                <button type="button" class="basket-action-btn" id="addBasketRowButton">
+                    <i class="fas fa-plus"></i> Add Item
+                </button>
+                <button type="button" class="basket-action-btn basket-action-btn--primary" id="optimizeBasketButton">
+                    <i class="fas fa-wand-magic-sparkles"></i> Optimize Basket
+                </button>
+            </div>
+
+            <div class="loading-overlay" id="basketLoading">
+                <span class="spinner-dot" aria-hidden="true"></span>
+                <span>Running weighted optimization across online and local sources...</span>
+            </div>
+        </section>
+
+        <aside class="tracked-cart-card">
+            <div class="panel-kicker"><i class="fas fa-receipt"></i> Current Website Cart</div>
+            <h3>Tracked cart snapshot</h3>
+            <p class="tracked-cart-copy">
+                Your existing DealSphere cart stays available here while the Smart Basket optimizer builds a better split.
+            </p>
+
+            <div class="summary-grid">
+                <div class="summary-metric">
+                    <span class="summary-metric-label">Tracked items</span>
+                    <span class="summary-metric-value">{{ total_items|default:0 }}</span>
+                </div>
+                <div class="summary-metric">
+                    <span class="summary-metric-label">Tracked total</span>
+                    <span class="summary-metric-value">₹{{ total|default:"0.00" }}</span>
+                </div>
+                <div class="summary-metric">
+                    <span class="summary-metric-label">Current savings</span>
+                    <span class="summary-metric-value">₹{{ current_cart_savings|default:"0.00" }}</span>
+                </div>
+                <div class="summary-metric">
+                    <span class="summary-metric-label">Optimized cart total</span>
+                    <span class="summary-metric-value">₹{{ optimized_total|default:"0.00" }}</span>
+                </div>
+            </div>
+
+            {% if items %}
+            <div class="tracked-cart-stack">
+                {% for item in items|slice:":4" %}
+                <div class="tracked-cart-item">
+                    <strong>{{ item.product.name }}</strong>
+                    <div class="tracked-cart-meta">
+                        {{ item.product.category.name }} · Qty {{ item.quantity }} · {{ item.source_name }}
                     </div>
-                    <div class="fw-semibold">Rs.{{ item.line_total }}</div>
+                    <div class="tracked-cart-meta">₹{{ item.total_price }}</div>
                 </div>
                 {% endfor %}
+                {% if total_items > 4 %}
+                <div class="empty-state-note">Plus {{ total_items|add:"-4" }} more tracked cart item{{ total_items|add:"-4"|pluralize }}.</div>
+                {% endif %}
             </div>
-            {% endfor %}
-        </div>
-        {% else %}
-        <p class="text-secondary mb-0">The optimizer could not build a split strategy from the current cart contents.</p>
-        {% endif %}
-    </section>
-</section>
-
-<section class="basket-card mt-4">
-    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
-        <div>
-            <h4 class="fw-bold mb-1">Payment Step</h4>
-            {% if basket_checkout_blocked %}
-            <p class="text-secondary mb-0">This cart mixes local and marketplace items. Remove one group or split the purchase before proceeding to checkout.</p>
+            <a href="{% url 'dashboard_checkout' %}" class="btn-premium btn-premium-secondary">Continue to Checkout</a>
             {% else %}
-            <p class="text-secondary mb-0">After adding products to cart, continue to checkout to choose the payment route and place the order.</p>
+            <div class="empty-state-note">
+                Your tracked cart is empty. Use the optimizer below or browse products to add items.
+            </div>
             {% endif %}
-        </div>
-        {% if basket_checkout_blocked %}
-        <span class="btn-premium btn-premium-secondary opacity-75">
-            <i class="fas fa-circle-exclamation"></i>Checkout Blocked for Mixed Cart
-        </span>
-        {% else %}
-        <a href="{% url 'dashboard_checkout' %}" class="btn-premium btn-premium-primary">
-            <i class="fas fa-credit-card"></i>Proceed to Payment
-        </a>
-        {% endif %}
+        </aside>
     </div>
-</section>
-{% else %}
-<section class="basket-card">
-    <h4 class="fw-bold mb-2">Your smart basket is empty</h4>
-    <p class="text-secondary mb-4">Add products through search results first, then return here to compare a split-purchase strategy across online and local sources.</p>
-    <a href="{% url 'dashboard_results' %}" class="btn-premium btn-premium-primary">Search products</a>
-</section>
-{% endif %}
+
+    <section class="results-shell" id="resultsSection" aria-live="polite">
+        <div class="panel-kicker"><i class="fas fa-chart-line"></i> Optimization Results</div>
+        <h2>Best split-purchase plan for this basket</h2>
+        <p class="optimizer-subtitle">
+            Each card shows the recommended source, best price found, delivery or pickup speed, score, and savings for that item.
+        </p>
+
+        <div class="results-grid" id="resultsGrid"></div>
+
+        <div class="summary-layout">
+            <article class="summary-card">
+                <div class="panel-kicker"><i class="fas fa-indian-rupee-sign"></i> Budget Summary</div>
+                <h3>Basket totals and budget status</h3>
+                <p class="summary-copy">See the combined cost, total savings, and whether the optimized split stays inside your budget.</p>
+
+                <div class="summary-grid">
+                    <div class="summary-metric">
+                        <span class="summary-metric-label">Optimized total</span>
+                        <span class="summary-metric-value" id="optimizedTotalValue">₹0.00</span>
+                    </div>
+                    <div class="summary-metric">
+                        <span class="summary-metric-label">Total savings</span>
+                        <span class="summary-metric-value" id="totalSavingsValue">₹0.00</span>
+                    </div>
+                    <div class="summary-metric">
+                        <span class="summary-metric-label">Budget status</span>
+                        <span class="summary-metric-value" id="budgetStatusValue">Waiting</span>
+                    </div>
+                    <div class="summary-metric">
+                        <span class="summary-metric-label">Split summary</span>
+                        <span class="summary-metric-value" id="splitSummaryValue">0 online · 0 local</span>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="result-score-label">
+                        <span>Budget tracker</span>
+                        <span id="budgetDifferenceValue">Add a budget to compare.</span>
+                    </div>
+                    <div class="budget-status-bar">
+                        <div class="budget-status-fill" id="budgetStatusFill"></div>
+                    </div>
+                </div>
+            </article>
+
+            <div class="chart-shell">
+                <canvas id="splitChart" width="320" height="280" aria-label="Online vs local split chart"></canvas>
+            </div>
+        </div>
+
+        <article class="suggestions-card">
+            <div class="panel-kicker"><i class="fas fa-lightbulb"></i> Smart Suggestions</div>
+            <h3>Actionable next steps</h3>
+            <p class="suggestions-copy">
+                Price, speed, and deal-lock hints appear here after every optimization run.
+            </p>
+            <ul class="suggestions-list" id="suggestionsList"></ul>
+        </article>
+    </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    const categoryChoices = {{ basket_category_choices|safe }};
+</script>
+<script>
+    (function () {
+        const rowsContainer = document.getElementById("basketRows");
+        const addRowButton = document.getElementById("addBasketRowButton");
+        const optimizeButton = document.getElementById("optimizeBasketButton");
+        const budgetInput = document.getElementById("totalBudgetInput");
+        const basketError = document.getElementById("basketError");
+        const loadingOverlay = document.getElementById("basketLoading");
+        const resultsSection = document.getElementById("resultsSection");
+        const resultsGrid = document.getElementById("resultsGrid");
+        const suggestionsList = document.getElementById("suggestionsList");
+        const optimizedTotalValue = document.getElementById("optimizedTotalValue");
+        const totalSavingsValue = document.getElementById("totalSavingsValue");
+        const budgetStatusValue = document.getElementById("budgetStatusValue");
+        const splitSummaryValue = document.getElementById("splitSummaryValue");
+        const budgetDifferenceValue = document.getElementById("budgetDifferenceValue");
+        const budgetStatusFill = document.getElementById("budgetStatusFill");
+        const basketRowsData = JSON.parse(document.getElementById("smart-basket-rows-data").textContent || "[]");
+        let splitChart = null;
+
+        function getCsrfToken() {
+            const prefix = "csrftoken=";
+            const cookies = document.cookie ? document.cookie.split(";") : [];
+            for (let index = 0; index < cookies.length; index += 1) {
+                const cookie = cookies[index].trim();
+                if (cookie.startsWith(prefix)) {
+                    return decodeURIComponent(cookie.substring(prefix.length));
+                }
+            }
+            return "";
+        }
+
+        function formatCurrency(value) {
+            return "\u20b9" + Number(value || 0).toLocaleString("en-IN", {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            });
+        }
+
+        function escapeHtml(value) {
+            return String(value || "")
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/\"/g, "&quot;")
+                .replace(/'/g, "&#39;");
+        }
+
+        function showError(message) {
+            basketError.textContent = message;
+            basketError.classList.add("is-visible");
+        }
+
+        function clearError() {
+            basketError.textContent = "";
+            basketError.classList.remove("is-visible");
+        }
+
+        function setLoadingState(isLoading) {
+            optimizeButton.disabled = isLoading;
+            addRowButton.disabled = isLoading;
+            optimizeButton.innerHTML = isLoading
+                ? '<i class="fas fa-spinner fa-spin"></i> Optimizing...'
+                : '<i class="fas fa-wand-magic-sparkles"></i> Optimize Basket';
+            loadingOverlay.classList.toggle("is-visible", isLoading);
+        }
+
+        function categoryOptions(selectedCategory) {
+            return categoryChoices.map(function (choice) {
+                const selected = choice === selectedCategory ? "selected" : "";
+                return '<option value="' + escapeHtml(choice) + '" ' + selected + '>' + escapeHtml(choice) + "</option>";
+            }).join("");
+        }
+
+        function rowMarkup(rowData) {
+            const targetPriceValue = rowData.target_price || "";
+            const quantityValue = rowData.quantity || 1;
+            return [
+                '<div class="basket-item-grid">',
+                    '<div class="basket-item-field">',
+                        '<label>Product name</label>',
+                        '<input type="text" class="js-product-name" list="basket-product-suggestions" placeholder="Enter product name" value="' + escapeHtml(rowData.product_name || "") + '">',
+                    '</div>',
+                    '<div class="basket-item-field">',
+                        '<label>Category</label>',
+                        '<select class="js-category">' + categoryOptions(rowData.category || "Electronics") + '</select>',
+                    '</div>',
+                    '<div class="basket-item-field">',
+                        '<label>Quantity</label>',
+                        '<input type="number" min="1" step="1" class="js-quantity" value="' + escapeHtml(quantityValue) + '">',
+                    '</div>',
+                    '<div class="basket-item-field">',
+                        '<label>Target price / item</label>',
+                        '<input type="number" min="0" step="0.01" class="js-target-price" placeholder="Optional" value="' + escapeHtml(targetPriceValue) + '">',
+                    '</div>',
+                    '<div class="row-actions">',
+                        '<button type="button" class="basket-action-btn js-save-row"><i class="fas fa-floppy-disk"></i> Save</button>',
+                        '<button type="button" class="basket-action-btn basket-action-btn--danger js-remove-row"><i class="fas fa-trash"></i> Remove</button>',
+                    '</div>',
+                '</div>',
+                '<div class="item-save-state"></div>'
+            ].join("");
+        }
+
+        function createRow(rowData) {
+            const rowElement = document.createElement("article");
+            rowElement.className = "basket-item-row";
+            if (rowData && rowData.id) {
+                rowElement.dataset.itemId = rowData.id;
+            }
+            rowElement.innerHTML = rowMarkup(rowData || {});
+            rowsContainer.appendChild(rowElement);
+            return rowElement;
+        }
+
+        function getRowData(rowElement) {
+            return {
+                id: rowElement.dataset.itemId ? Number(rowElement.dataset.itemId) : null,
+                product_name: rowElement.querySelector(".js-product-name").value.trim(),
+                category: rowElement.querySelector(".js-category").value,
+                quantity: Number(rowElement.querySelector(".js-quantity").value || 1),
+                target_price: rowElement.querySelector(".js-target-price").value.trim()
+            };
+        }
+
+        function setRowMessage(rowElement, message, type) {
+            const messageNode = rowElement.querySelector(".item-save-state");
+            messageNode.textContent = message || "";
+            messageNode.classList.remove("is-success", "is-error");
+            if (type === "success") {
+                messageNode.classList.add("is-success");
+            } else if (type === "error") {
+                messageNode.classList.add("is-error");
+            }
+        }
+
+        async function persistRow(rowElement) {
+            const payload = getRowData(rowElement);
+            if (!payload.product_name) {
+                setRowMessage(rowElement, "Enter a product name before saving this row.", "error");
+                return false;
+            }
+            if (!payload.category) {
+                setRowMessage(rowElement, "Choose a category.", "error");
+                return false;
+            }
+            if (!payload.quantity || payload.quantity < 1) {
+                setRowMessage(rowElement, "Quantity must be at least 1.", "error");
+                return false;
+            }
+
+            const saveButton = rowElement.querySelector(".js-save-row");
+            saveButton.disabled = true;
+            saveButton.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+            setRowMessage(rowElement, "Saving item...", "");
+
+            try {
+                const response = await fetch("{% url 'add_to_basket' %}", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": getCsrfToken(),
+                        "X-Requested-With": "XMLHttpRequest",
+                        "Accept": "application/json"
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const data = await response.json();
+                if (!response.ok || !data.success) {
+                    throw new Error(data.message || "Could not save basket item.");
+                }
+                rowElement.dataset.itemId = data.item_id;
+                rowElement.querySelector(".js-product-name").value = data.item_data.product_name;
+                rowElement.querySelector(".js-category").value = data.item_data.category;
+                rowElement.querySelector(".js-quantity").value = data.item_data.quantity;
+                rowElement.querySelector(".js-target-price").value = data.item_data.target_price || "";
+                setRowMessage(rowElement, "Saved to your Smart Basket.", "success");
+                return true;
+            } catch (error) {
+                setRowMessage(rowElement, error.message || "Could not save basket item.", "error");
+                return false;
+            } finally {
+                saveButton.disabled = false;
+                saveButton.innerHTML = '<i class="fas fa-floppy-disk"></i> Save';
+            }
+        }
+
+        async function removeRow(rowElement) {
+            const itemId = rowElement.dataset.itemId;
+            if (!itemId) {
+                rowElement.remove();
+                if (!rowsContainer.children.length) {
+                    createRow({});
+                }
+                return;
+            }
+
+            const removeButton = rowElement.querySelector(".js-remove-row");
+            removeButton.disabled = true;
+            removeButton.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Removing...';
+
+            try {
+                const response = await fetch("{% url 'add_to_basket' %}", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": getCsrfToken(),
+                        "X-Requested-With": "XMLHttpRequest",
+                        "Accept": "application/json"
+                    },
+                    body: JSON.stringify({
+                        action: "remove",
+                        item_id: Number(itemId)
+                    })
+                });
+                const data = await response.json();
+                if (!response.ok || !data.success) {
+                    throw new Error(data.message || "Could not remove basket item.");
+                }
+                rowElement.remove();
+                if (!rowsContainer.children.length) {
+                    createRow({});
+                }
+            } catch (error) {
+                setRowMessage(rowElement, error.message || "Could not remove basket item.", "error");
+                removeButton.disabled = false;
+                removeButton.innerHTML = '<i class="fas fa-trash"></i> Remove';
+            }
+        }
+
+        function collectRows() {
+            const rows = Array.from(rowsContainer.querySelectorAll(".basket-item-row")).map(getRowData);
+            const validRows = rows.filter(function (row) {
+                return row.product_name;
+            });
+
+            if (!validRows.length) {
+                throw new Error("Add at least one basket item before optimizing.");
+            }
+
+            validRows.forEach(function (row, index) {
+                if (!row.category) {
+                    throw new Error("Choose a category for item " + (index + 1) + ".");
+                }
+                if (!row.quantity || row.quantity < 1) {
+                    throw new Error("Quantity must be at least 1 for item " + (index + 1) + ".");
+                }
+            });
+
+            return validRows;
+        }
+
+        function scoreFillClass(score) {
+            if (score >= 75) {
+                return "is-high";
+            }
+            if (score >= 50) {
+                return "is-medium";
+            }
+            return "";
+        }
+
+        function recommendationBadgeClass(source) {
+            return source === "Local" ? "local" : "online";
+        }
+
+        function renderSuggestions(suggestions) {
+            const list = suggestions && suggestions.length ? suggestions : ["No special suggestion yet. Try setting a budget or adding more items."];
+            suggestionsList.innerHTML = list.map(function (suggestion) {
+                return '<li><i class="fas fa-bolt"></i><span>' + escapeHtml(suggestion) + "</span></li>";
+            }).join("");
+        }
+
+        function drawChart(splitSummary) {
+            const canvas = document.getElementById("splitChart");
+            if (!canvas || typeof Chart === "undefined") {
+                return;
+            }
+
+            if (splitChart) {
+                splitChart.destroy();
+            }
+
+            splitChart = new Chart(canvas.getContext("2d"), {
+                type: "pie",
+                data: {
+                    labels: ["Buy Online", "Buy Locally"],
+                    datasets: [{
+                        data: [splitSummary.online_count || 0, splitSummary.local_count || 0],
+                        backgroundColor: ["#2563eb", "#16a34a"],
+                        borderColor: ["#dbeafe", "#dcfce7"],
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: "bottom",
+                            labels: {
+                                padding: 18,
+                                font: {
+                                    size: 13,
+                                    weight: "600"
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderResults(data) {
+            resultsGrid.innerHTML = "";
+            resultsSection.classList.add("is-visible");
+
+            data.items.forEach(function (item, index) {
+                const card = document.createElement("article");
+                card.className = "result-card" + (item.over_budget ? " result-card--over" : "");
+                card.style.setProperty("--delay", (index * 80) + "ms");
+
+                const distanceCopy = item.distance_km !== null && item.distance_km !== undefined
+                    ? item.distance_km + " km away"
+                    : "Online source";
+                const scoreValue = Math.max(0, Math.min(100, Number(item.score || 0)));
+                const scoreClass = scoreFillClass(scoreValue);
+                const recommendationCopy = item.recommended_source === "Local" ? "\ud83c\udfea Buy Locally" : "\ud83d\uded2 Buy Online";
+                const dealLockLink = item.deal_lock_url
+                    ? '<a href="' + escapeHtml(item.deal_lock_url) + '" class="basket-action-btn basket-action-btn--primary lock-link"><i class="fas fa-lock"></i> Lock for 30 min</a>'
+                    : "";
+
+                card.innerHTML = [
+                    '<div class="result-header">',
+                        '<div>',
+                            '<span class="category-badge ' + escapeHtml(item.category_style) + '">' + escapeHtml(item.category) + '</span>',
+                            '<h3 class="mt-3 mb-1">' + escapeHtml(item.product_name) + "</h3>",
+                            '<div class="result-subcopy">Qty ' + escapeHtml(item.quantity) + '</div>',
+                        "</div>",
+                        '<span class="recommendation-badge ' + recommendationBadgeClass(item.recommended_source) + '">' + recommendationCopy + "</span>",
+                    "</div>",
+                    '<div class="result-pricing">',
+                        '<div class="result-price">' + formatCurrency(item.best_price) + "</div>",
+                        '<div class="result-meta">Best source: <strong>' + escapeHtml(item.source_name) + "</strong></div>",
+                    "</div>",
+                    '<div class="result-meta-grid">',
+                        '<div class="result-meta-box">',
+                            '<div class="result-meta">Distance / reach</div>',
+                            '<strong>' + escapeHtml(distanceCopy) + "</strong>",
+                        "</div>",
+                        '<div class="result-meta-box">',
+                            '<div class="result-meta">Delivery or pickup</div>',
+                            '<strong>' + escapeHtml(item.delivery_time) + "</strong>",
+                        "</div>",
+                        '<div class="result-meta-box">',
+                            '<div class="result-meta">Line total</div>',
+                            '<strong>' + formatCurrency(item.line_total) + "</strong>",
+                        "</div>",
+                        '<div class="result-meta-box">',
+                            '<div class="result-meta">Cheapest alternative</div>',
+                            '<strong>' + escapeHtml(item.cheapest_alternative_source) + " · " + formatCurrency(item.alternative_price) + "</strong>",
+                        "</div>",
+                    "</div>",
+                    '<div>',
+                        '<div class="result-score-label"><span>Item score</span><span>' + scoreValue.toFixed(1) + "/100</span></div>",
+                        '<div class="score-track"><div class="score-fill ' + scoreClass + '" style="width:' + scoreValue + '%"></div></div>',
+                    "</div>",
+                    '<div class="result-footer">',
+                        '<span class="savings-chip"><i class="fas fa-piggy-bank"></i> Save ' + formatCurrency(item.savings) + "</span>",
+                        dealLockLink || '<span class="result-meta">' + (item.over_budget ? "Over budget item \u26a0\ufe0f" : "Fits recommendation") + "</span>",
+                    "</div>"
+                ].join("");
+
+                resultsGrid.appendChild(card);
+            });
+
+            optimizedTotalValue.textContent = formatCurrency(data.total_optimized_cost);
+            totalSavingsValue.textContent = formatCurrency(data.total_savings);
+            splitSummaryValue.textContent = data.split_summary.online_count + " online · " + data.split_summary.local_count + " local";
+
+            if (data.budget_status === "within") {
+                budgetStatusValue.textContent = "Within Budget \u2705";
+            } else if (data.budget_status === "over") {
+                budgetStatusValue.textContent = "Over Budget \u26a0\ufe0f";
+            } else {
+                budgetStatusValue.textContent = "No Budget Set";
+            }
+
+            const budgetValue = Number(budgetInput.value || 0);
+            const optimizedValue = Number(data.total_optimized_cost || 0);
+            let widthValue = 100;
+            if (budgetValue > 0) {
+                widthValue = Math.min((optimizedValue / budgetValue) * 100, 100);
+            }
+            budgetStatusFill.style.width = widthValue + "%";
+            budgetStatusFill.classList.toggle("is-over", data.budget_status === "over");
+
+            if (data.budget_status === "within") {
+                budgetDifferenceValue.textContent = "Within budget by " + formatCurrency(data.budget_difference);
+            } else if (data.budget_status === "over") {
+                budgetDifferenceValue.textContent = formatCurrency(data.budget_difference) + " over budget";
+            } else {
+                budgetDifferenceValue.textContent = "Add a budget to check overspend.";
+            }
+
+            renderSuggestions(data.suggestions);
+            drawChart(data.split_summary);
+            resultsSection.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+
+        async function optimizeBasket() {
+            clearError();
+            let items;
+            try {
+                items = collectRows();
+            } catch (error) {
+                showError(error.message || "Please complete at least one basket row.");
+                return;
+            }
+
+            setLoadingState(true);
+
+            try {
+                const response = await fetch("{% url 'optimize_basket' %}", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": getCsrfToken(),
+                        "X-Requested-With": "XMLHttpRequest",
+                        "Accept": "application/json"
+                    },
+                    body: JSON.stringify({
+                        total_budget: budgetInput.value.trim(),
+                        items: items
+                    })
+                });
+                const data = await response.json();
+                if (!response.ok || !data.success) {
+                    throw new Error(data.message || "Basket optimization failed.");
+                }
+                renderResults(data);
+            } catch (error) {
+                showError(error.message || "Basket optimization failed.");
+            } finally {
+                setLoadingState(false);
+            }
+        }
+
+        function addItem(rowData) {
+            createRow(rowData || {});
+            clearError();
+        }
+
+        rowsContainer.addEventListener("click", function (event) {
+            const saveButton = event.target.closest(".js-save-row");
+            if (saveButton) {
+                persistRow(saveButton.closest(".basket-item-row"));
+                return;
+            }
+
+            const removeButton = event.target.closest(".js-remove-row");
+            if (removeButton) {
+                removeRow(removeButton.closest(".basket-item-row"));
+            }
+        });
+
+        rowsContainer.addEventListener("change", function (event) {
+            const rowElement = event.target.closest(".basket-item-row");
+            if (!rowElement) {
+                return;
+            }
+            if (rowElement.dataset.itemId) {
+                persistRow(rowElement);
+            }
+        });
+
+        addRowButton.addEventListener("click", function () {
+            addItem({});
+        });
+
+        optimizeButton.addEventListener("click", optimizeBasket);
+
+        if (basketRowsData.length) {
+            basketRowsData.forEach(addItem);
+        } else {
+            addItem({});
+        }
+    }());
+</script>
 {% endblock %}
